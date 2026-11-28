@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #f8f1e5;
+    color: #42131d;
+    font-family: 'Inter', 'Lato', system-ui, sans-serif;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+  }
+}
+
+/* Subtle South Indian textile / kolam-inspired micro texture */
+.heritage-pattern-ivory {
+  background-color: #f8f1e5;
+  background-image: radial-gradient(rgba(177, 138, 69, 0.13) 0.9px, transparent 0.9px);
+  background-size: 26px 26px;
+}
+
+.heritage-pattern-maroon {
+  background-color: #42131d;
+  background-image: radial-gradient(rgba(223, 199, 151, 0.08) 0.9px, transparent 0.9px);
+  background-size: 28px 28px;
+}
+
+/* Subtle architectural double-line gold frame */
+.gold-double-frame {
+  position: relative;
+}
+
+.gold-double-frame::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(177, 138, 69, 0.28);
+  pointer-events: none;
+}
+
+/* Gentle scroll reveal */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
