@@ -30,7 +30,7 @@ export default function ProductDetails({
   onSelectProduct,
   onNavigatePath,
 }) {
-  const { products: catalogProducts, loading: catalogLoading } = useCatalog();
+  const { products: catalogProducts, storeSettings, loading: catalogLoading } = useCatalog();
   const { addItem } = useCart();
 
   const cachedProduct = useMemo(
@@ -157,9 +157,10 @@ export default function ProductDetails({
   const whatsappUrl = product
     ? buildProductWhatsAppUrl(
         product.name,
-        selectedVariant?.label || formatWeightGrams(selectedVariant?.weight_grams)
+        selectedVariant?.label || formatWeightGrams(selectedVariant?.weight_grams),
+        storeSettings?.whatsapp_number
       )
-    : '#';
+    : null;
 
   return (
     <section className="py-12 sm:py-16 lg:py-20 heritage-pattern-ivory min-h-[70vh]">
@@ -534,7 +535,9 @@ export default function ProductDetails({
                         disabled
                         className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-ivory-dark text-umber-light text-sm font-medium border border-gold/30 rounded-[2px] cursor-not-allowed"
                       >
-                        Currently Out of Stock
+                        {allVariants.length === 0
+                          ? 'Available on Direct Enquiry'
+                          : 'Currently Out of Stock'}
                       </button>
                     )}
 
@@ -554,18 +557,30 @@ export default function ProductDetails({
                       </div>
                     )}
 
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-ivory-light hover:bg-ivory text-burgundy text-sm font-medium tracking-wide border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                    >
-                      <MessageCircle className="w-4 h-4 text-maroon" aria-hidden="true" />
-                      <span>
-                        Enquire on WhatsApp
-                        {selectedVariant?.label ? ` — ${selectedVariant.label}` : ''}
-                      </span>
-                    </a>
+                    {whatsappUrl ? (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-ivory-light hover:bg-ivory text-burgundy text-sm font-medium tracking-wide border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                      >
+                        <MessageCircle className="w-4 h-4 text-maroon" aria-hidden="true" />
+                        <span>
+                          Enquire on WhatsApp
+                          {selectedVariant?.label ? ` — ${selectedVariant.label}` : ''}
+                        </span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                        className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-ivory-light/70 text-umber-light text-sm font-medium tracking-wide border border-gold/25 rounded-[2px] cursor-not-allowed"
+                      >
+                        <MessageCircle className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                        <span>WhatsApp Enquiry Unavailable</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Optional Product Metadata from Supabase */}

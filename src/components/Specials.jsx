@@ -2,10 +2,12 @@ import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { occasions } from '../data/occasions';
 import { buildOccasionWhatsAppUrl } from '../config/siteConfig';
+import { useCatalog } from '../context/CatalogContext';
 import Reveal from './Reveal';
 import { CornerFlourish, SectionDivider } from './Ornament';
 
 export default function Specials() {
+  const { storeSettings } = useCatalog();
   const featuredOccasions = occasions.filter((item) => item.featured);
   const secondaryOccasions = occasions.filter((item) => !item.featured);
 
@@ -73,18 +75,35 @@ export default function Specials() {
                   </div>
 
                   <div className="mt-6 pt-5 border-t border-gold/20">
-                    <a
-                      href={buildOccasionWhatsAppUrl(occasion.title)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 text-sm font-medium text-gold-pale hover:text-ivory tracking-wide transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
-                    >
-                      <span>Enquire for {occasion.title}</span>
-                      <ArrowUpRight
-                        className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                        aria-hidden="true"
-                      />
-                    </a>
+                    {(() => {
+                      const occasionUrl = buildOccasionWhatsAppUrl(
+                        occasion.title,
+                        storeSettings?.whatsapp_number
+                      );
+                      return occasionUrl ? (
+                        <a
+                          href={occasionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 text-sm font-medium text-gold-pale hover:text-ivory tracking-wide transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
+                        >
+                          <span>Enquire for {occasion.title}</span>
+                          <ArrowUpRight
+                            className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                          className="inline-flex items-center gap-2 text-sm font-medium text-ivory/45 tracking-wide cursor-not-allowed"
+                        >
+                          <span>WhatsApp Enquiry Unavailable</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               </article>
@@ -124,18 +143,35 @@ export default function Specials() {
                   </div>
 
                   <div className="mt-5 pt-4 border-t border-gold/20">
-                    <a
-                      href={buildOccasionWhatsAppUrl(occasion.title)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-gold-pale hover:text-ivory tracking-wide transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
-                    >
-                      <span>Enquire Now</span>
-                      <ArrowUpRight
-                        className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                        aria-hidden="true"
-                      />
-                    </a>
+                    {(() => {
+                      const occasionUrl = buildOccasionWhatsAppUrl(
+                        occasion.title,
+                        storeSettings?.whatsapp_number
+                      );
+                      return occasionUrl ? (
+                        <a
+                          href={occasionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-gold-pale hover:text-ivory tracking-wide transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
+                        >
+                          <span>Enquire Now</span>
+                          <ArrowUpRight
+                            className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-ivory/45 tracking-wide cursor-not-allowed"
+                        >
+                          <span>WhatsApp Unavailable</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               </article>

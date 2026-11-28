@@ -7,8 +7,9 @@ import Reveal from './Reveal';
 import { SectionDivider } from './Ornament';
 
 export default function Sweets({ onSelectProduct }) {
-  const { categories, products, loading, error, refetch } = useCatalog();
+  const { categories, products, storeSettings, loading, error, refetch } = useCatalog();
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
+  const generalWhatsAppUrl = buildGeneralWhatsAppUrl(storeSettings?.whatsapp_number);
 
   useEffect(() => {
     if (
@@ -159,15 +160,27 @@ export default function Sweets({ onSelectProduct }) {
                 <RefreshCw className="w-4 h-4 text-gold-pale" aria-hidden="true" />
                 <span>Try Again</span>
               </button>
-              <a
-                href={buildGeneralWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-ivory hover:bg-ivory-dark text-burgundy text-sm font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-              >
-                <MessageCircle className="w-4 h-4 text-maroon" aria-hidden="true" />
-                <span>Enquire on WhatsApp</span>
-              </a>
+              {generalWhatsAppUrl ? (
+                <a
+                  href={generalWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-ivory hover:bg-ivory-dark text-burgundy text-sm font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  <MessageCircle className="w-4 h-4 text-maroon" aria-hidden="true" />
+                  <span>Enquire on WhatsApp</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-ivory/70 text-umber-light text-sm font-medium border border-gold/25 rounded-[2px] cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                  <span>WhatsApp Unavailable</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -198,15 +211,27 @@ export default function Sweets({ onSelectProduct }) {
                   <span>View All Sweets</span>
                 </button>
               )}
-              <a
-                href={buildGeneralWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-              >
-                <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                <span>Enquire on WhatsApp</span>
-              </a>
+              {generalWhatsAppUrl ? (
+                <a
+                  href={generalWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                  <span>Enquire on WhatsApp</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-ivory-dark text-umber-light text-sm font-medium border border-gold/25 rounded-[2px] cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                  <span>WhatsApp Unavailable</span>
+                </button>
+              )}
             </div>
           </div>
         )}

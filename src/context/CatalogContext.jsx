@@ -1,11 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { fetchStoreCatalog } from '../lib/catalogService';
+import { fetchPublicStoreSettings, fetchStoreCatalog } from '../lib/catalogService';
 
 const CatalogContext = createContext(null);
 
 export function CatalogProvider({ children }) {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [storeSettings, setStoreSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -13,15 +14,26 @@ export function CatalogProvider({ children }) {
     setLoading(true);
     setError(null);
 
-    try {
-      const data = await fetchStoreCatalog();
-      setCategories(data.categories);
-      setProducts(data.products);
-    } catch (err) {
-      setError(err?.message || 'Unable to load our sweet collection right now. Please try again.');
-    } finally {
-      setLoading(false);
+    const [catalogResult, settingsResult] = await Promise.allSettled([
+      fetchStoreCatalog(),
+      fetchPublicStoreSettings(),
+    ]);
+
+    if (settingsResult.status === 'fulfilled') {
+      setStoreSettings(settingsResult.value);
     }
+
+    if (catalogResult.status === 'fulfilled') {
+      setCategories(catalogResult.value.categories);
+      setProducts(catalogResult.value.products);
+    } else {
+      setError(
+        catalogResult.reason?.message ||
+          'Unable to load our sweet collection right now. Please try again.'
+      );
+    }
+
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -30,19 +42,29 @@ export function CatalogProvider({ children }) {
     (async () => {
       setLoading(true);
       setError(null);
-      try {
-        const data = await fetchStoreCatalog();
-        if (!active) return;
-        setCategories(data.categories);
-        setProducts(data.products);
-      } catch (err) {
-        if (!active) return;
-        setError(
-          err?.message || 'Unable to load our sweet collection right now. Please try again.'
-        );
-      } finally {
-        if (active) setLoading(false);
+
+      const [catalogResult, settingsResult] = await Promise.allSettled([
+        fetchStoreCatalog(),
+        fetchPublicStoreSettings(),
+      ]);
+
+      if (!active) return;
+
+      if (settingsResult.status === 'fulfilled') {
+        setStoreSettings(settingsResult.value);
       }
+
+      if (catalogResult.status === 'fulfilled') {
+        setCategories(catalogResult.value.categories);
+        setProducts(catalogResult.value.products);
+      } else {
+        setError(
+          catalogResult.reason?.message ||
+            'Unable to load our sweet collection right now. Please try again.'
+        );
+      }
+
+      setLoading(false);
     })();
 
     return () => {
@@ -55,6 +77,7 @@ export function CatalogProvider({ children }) {
       value={{
         categories,
         products,
+        storeSettings,
         loading,
         error,
         refetch: loadCatalog,

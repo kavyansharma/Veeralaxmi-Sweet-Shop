@@ -13,7 +13,7 @@ import Reveal from './Reveal';
 import { CornerFlourish, SectionDivider } from './Ornament';
 
 export default function Contact() {
-  const { products, loading } = useCatalog();
+  const { products, storeSettings, loading } = useCatalog();
   const [selectedProductId, setSelectedProductId] = useState('');
   const [configNotice, setConfigNotice] = useState('');
 
@@ -27,10 +27,16 @@ export default function Contact() {
     }
   }, [products, selectedProductId]);
 
+  const liveWhatsAppNumber = storeSettings?.whatsapp_number;
+  const generalWhatsAppUrl = buildGeneralWhatsAppUrl(liveWhatsAppNumber);
   const selectedProduct = products.find((p) => p.id === selectedProductId) || products[0] || null;
   const quickEnquiryUrl = selectedProduct
-    ? buildProductWhatsAppUrl(selectedProduct.name, selectedProduct.defaultVariant?.label)
-    : buildGeneralWhatsAppUrl();
+    ? buildProductWhatsAppUrl(
+        selectedProduct.name,
+        selectedProduct.defaultVariant?.label,
+        liveWhatsAppNumber
+      )
+    : generalWhatsAppUrl;
 
   const { address, phone, openingHours, googleMapsEmbedUrl, googleMapsDirectionsUrl } =
     siteConfig.contact;
@@ -133,15 +139,27 @@ export default function Contact() {
 
               {/* Action Buttons */}
               <div className="mt-9 pt-6 border-t border-gold/25 flex flex-col gap-3">
-                <a
-                  href={buildGeneralWhatsAppUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-gold hover:bg-gold-light text-burgundy-deep font-semibold text-sm tracking-wide rounded-[2px] transition-colors shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
-                >
-                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>WhatsApp Order</span>
-                </a>
+                {generalWhatsAppUrl ? (
+                  <a
+                    href={generalWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-gold hover:bg-gold-light text-burgundy-deep font-semibold text-sm tracking-wide rounded-[2px] transition-colors shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
+                  >
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                    <span>WhatsApp Order</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title="WhatsApp ordering will be enabled once the store WhatsApp number is configured."
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-burgundy text-ivory/55 font-semibold text-sm tracking-wide border border-gold/25 rounded-[2px] cursor-not-allowed"
+                  >
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                    <span>WhatsApp Order Unavailable</span>
+                  </button>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <a
@@ -235,15 +253,27 @@ export default function Contact() {
                   </p>
                 )}
 
-                <a
-                  href={quickEnquiryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                >
-                  <Send className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                  <span>Enquire on WhatsApp</span>
-                </a>
+                {quickEnquiryUrl ? (
+                  <a
+                    href={quickEnquiryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <Send className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                    <span>Enquire on WhatsApp</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-ivory-dark text-umber-light text-sm font-medium border border-gold/25 rounded-[2px] whitespace-nowrap cursor-not-allowed"
+                  >
+                    <Send className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                    <span>WhatsApp Unavailable</span>
+                  </button>
+                )}
               </div>
             </div>
 

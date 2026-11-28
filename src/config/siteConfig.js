@@ -55,35 +55,59 @@ export const siteConfig = {
 };
 
 /**
- * Builds a universal WhatsApp link (desktop & mobile compatible)
- * using the single configurable WHATSAPP_NUMBER above.
+ * Resolves a usable WhatsApp phone number (digits only, >= 10 digits),
+ * prioritizing the live Supabase store_settings.whatsapp_number and
+ * rejecting unconfigured placeholder strings.
  */
-export function buildWhatsAppUrl(message) {
-  const encodedMessage = encodeURIComponent(message);
-  const sanitizedNumber = String(WHATSAPP_NUMBER).replace(/[^\dA-Z_]/gi, '');
-  return `https://wa.me/${sanitizedNumber}?text=${encodedMessage}`;
+export function resolveWhatsAppNumber(preferredNumber) {
+  const candidates = [preferredNumber, WHATSAPP_NUMBER];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
+    const raw = String(candidate).trim();
+    if (!raw || /YOUR_WHATSAPP_NUMBER|ADD /i.test(raw)) continue;
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length >= 10 && digits.length <= 15) {
+      return digits;
+    }
+  }
+  return null;
 }
 
-export function buildProductWhatsAppUrl(productName, variantLabel) {
+/**
+ * Builds a universal WhatsApp link (desktop & mobile compatible)
+ * using the live store_settings.whatsapp_number when available.
+ * Returns null if no real WhatsApp number is configured.
+ */
+export function buildWhatsAppUrl(message, preferredNumber) {
+  const digits = resolveWhatsAppNumber(preferredNumber);
+  if (!digits) return null;
+  const encodedMessage = encodeURIComponent(message);
+  return `https://wa.me/${digits}?text=${encodedMessage}`;
+}
+
+export function buildProductWhatsAppUrl(productName, variantLabel, preferredNumber) {
   const itemText = variantLabel ? `${productName} (${variantLabel})` : productName;
   return buildWhatsAppUrl(
-    `Hello, I would like to enquire about ordering ${itemText} from Veeralakshmi Sweet Stall.`
+    `Hello, I would like to enquire about ordering ${itemText} from Veeralakshmi Sweet Stall.`,
+    preferredNumber
   );
 }
 
-export function buildOccasionWhatsAppUrl(occasionTitle) {
+export function buildOccasionWhatsAppUrl(occasionTitle, preferredNumber) {
   return buildWhatsAppUrl(
-    `Hello, I would like to enquire about traditional sweet orders for ${occasionTitle} from Veeralakshmi Sweet Stall.`
+    `Hello, I would like to enquire about traditional sweet orders for ${occasionTitle} from Veeralakshmi Sweet Stall.`,
+    preferredNumber
   );
 }
 
-export function buildGeneralWhatsAppUrl() {
+export function buildGeneralWhatsAppUrl(preferredNumber) {
   return buildWhatsAppUrl(
-    'Hello, I would like to enquire about ordering freshly prepared sweets from Veeralakshmi Sweet Stall.'
+    'Hello, I would like to enquire about ordering freshly prepared sweets from Veeralakshmi Sweet Stall.',
+    preferredNumber
   );
 }
 
-export function buildOrderConfirmationWhatsAppUrl(order) {
+export function buildOrderConfirmationWhatsAppUrl(order, preferredNumber) {
   const orderNumber = order?.order_number || '';
   const fulfillment = order?.fulfillment_type === 'pickup' ? 'Store Pickup' : 'Home Delivery';
   const lines = [
@@ -98,7 +122,7 @@ export function buildOrderConfirmationWhatsAppUrl(order) {
           .join(', ')
     );
   }
-  return buildWhatsAppUrl(lines.join('\n'));
+  return buildWhatsAppUrl(lines.join('\n'), preferredNumber || order?.store_whatsapp_number);
 }
 
 /**

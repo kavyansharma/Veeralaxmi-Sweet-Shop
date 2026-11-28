@@ -5,12 +5,15 @@ import {
   buildGeneralWhatsAppUrl,
   isConfiguredUrl,
 } from '../config/siteConfig';
+import { useCatalog } from '../context/CatalogContext';
 import { BrandEmblem } from './Ornament';
 
 export default function Footer({ isProductDetail = false, onNavigateSection }) {
+  const { storeSettings } = useCatalog();
   const currentYear = new Date().getFullYear();
   const hasInstagram = isConfiguredUrl(siteConfig.social.instagram);
   const hasFacebook = isConfiguredUrl(siteConfig.social.facebook);
+  const whatsappUrl = buildGeneralWhatsAppUrl(storeSettings?.whatsapp_number);
 
   const handleFooterNav = (e, id) => {
     if (isProductDetail && onNavigateSection) {
@@ -95,15 +98,27 @@ export default function Footer({ isProductDetail = false, onNavigateSection }) {
               Connect &amp; Order
             </h3>
             <div className="flex flex-col gap-3">
-              <a
-                href={buildGeneralWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2.5 px-4 py-2.5 bg-maroon hover:bg-maroon-light border border-gold/45 text-ivory text-sm font-medium rounded-[2px] transition-colors w-fit"
-              >
-                <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                <span>Order on WhatsApp</span>
-              </a>
+              {whatsappUrl ? (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 bg-maroon hover:bg-maroon-light border border-gold/45 text-ivory text-sm font-medium rounded-[2px] transition-colors w-fit"
+                >
+                  <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                  <span>Order on WhatsApp</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="WhatsApp ordering will be enabled once the store WhatsApp number is configured."
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 bg-burgundy-deep/60 border border-gold/20 text-ivory/50 text-sm font-medium rounded-[2px] w-fit cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4 text-ivory/40" aria-hidden="true" />
+                  <span>WhatsApp Unavailable</span>
+                </button>
+              )}
 
               <div className="mt-2 flex items-center gap-3">
                 <a

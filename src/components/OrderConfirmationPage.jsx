@@ -9,6 +9,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { buildOrderConfirmationWhatsAppUrl, siteConfig } from '../config/siteConfig';
+import { useCatalog } from '../context/CatalogContext';
 import { formatPricePaise, formatWeightGrams } from '../lib/catalogService';
 import { CornerFlourish, SectionDivider } from './Ornament';
 
@@ -26,6 +27,8 @@ function formatIstDateTime(isoString) {
 }
 
 export default function OrderConfirmationPage({ order, onNavigateHome }) {
+  const { storeSettings } = useCatalog();
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
@@ -70,6 +73,10 @@ export default function OrderConfirmationPage({ order, onNavigateHome }) {
     order.payment_method_preference === 'pay_at_pickup' || isPickup
       ? siteConfig.provisionalPaymentMethods.pickup.label
       : siteConfig.provisionalPaymentMethods.delivery.label;
+  const whatsappUrl = buildOrderConfirmationWhatsAppUrl(
+    order,
+    order.store_whatsapp_number || storeSettings?.whatsapp_number
+  );
 
   return (
     <section className="py-12 sm:py-16 lg:py-20 heritage-pattern-ivory min-h-[75vh]">
@@ -244,15 +251,27 @@ export default function OrderConfirmationPage({ order, onNavigateHome }) {
 
           {/* Actions */}
           <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
-            <a
-              href={buildOrderConfirmationWhatsAppUrl(order)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-              <span>Share Order on WhatsApp</span>
-            </a>
+            {whatsappUrl ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                <span>Share Order on WhatsApp</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="WhatsApp sharing will be enabled once the store WhatsApp number is configured."
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-ivory-dark text-umber-light text-sm font-medium border border-gold/25 rounded-[2px] cursor-not-allowed"
+              >
+                <MessageCircle className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                <span>WhatsApp Sharing Unavailable</span>
+              </button>
+            )}
 
             <a
               href="/#sweets"

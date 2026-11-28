@@ -215,3 +215,22 @@ export async function fetchProductBySlug(slug) {
   return data ? normalizeProduct(data) : null;
 }
 
+/**
+ * Fetches public singleton store metadata (including whatsapp_number) from Supabase.
+ */
+export async function fetchPublicStoreSettings() {
+  const { data, error } = await supabase
+    .from('store_settings')
+    .select(
+      'store_name, tagline, contact_phone, whatsapp_number, address_text, opening_hours_text, is_accepting_orders'
+    )
+    .eq('singleton_key', true)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Unable to load store settings: ${error.message}`);
+  }
+
+  return data || null;
+}
+

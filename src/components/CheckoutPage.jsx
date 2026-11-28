@@ -36,7 +36,17 @@ export default function CheckoutPage({
   onNavigatePath,
   onOrderConfirmed,
 }) {
-  const { items, totalItems, subtotalPaise, hasUnavailableItems, clearCart } = useCart();
+  const {
+    items,
+    totalItems,
+    subtotalPaise,
+    hasUnavailableItems,
+    hasUnverifiedItems,
+    catalogLoading,
+    catalogError,
+    refetchCatalog,
+    clearCart,
+  } = useCart();
 
   const [configLoading, setConfigLoading] = useState(true);
   const [configError, setConfigError] = useState(null);
@@ -181,12 +191,26 @@ export default function CheckoutPage({
     if (submitError) setSubmitError('');
   };
 
+  const FIELD_INPUT_IDS = {
+    deliveryZone: 'checkout-delivery-zone',
+    customerName: 'checkout-name',
+    customerPhone: 'checkout-phone',
+    customerEmail: 'checkout-email',
+    deliveryAddressLine1: 'checkout-addr1',
+    deliveryCity: 'checkout-city',
+    deliveryPostalCode: 'checkout-postal',
+    specialInstructions: 'checkout-instructions',
+  };
+
   const validateForm = () => {
     const errors = {};
     const name = form.customerName.trim();
     const phoneDigits = form.customerPhone.replace(/\D/g, '');
     const email = form.customerEmail.trim();
 
+    if (fulfillmentType === 'delivery' && deliveryZones.length > 0 && !selectedZone) {
+      errors.deliveryZone = 'Please select a delivery zone.';
+    }
     if (name.length < 2) {
       errors.customerName = 'Please enter your full name.';
     }
@@ -214,9 +238,6 @@ export default function CheckoutPage({
       } else if (zoneRequiresPin && !selectedZone.postal_codes.includes(pin)) {
         errors.deliveryPostalCode = `PIN code ${pin} is not in ${selectedZone.name}.`;
       }
-      if (deliveryZones.length > 0 && !selectedZone) {
-        errors.deliveryZone = 'Please select a delivery zone.';
-      }
     }
 
     if (form.specialInstructions.trim().length > 500) {
@@ -224,7 +245,30 @@ export default function CheckoutPage({
     }
 
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+
+    const errorKeys = Object.keys(errors);
+    if (errorKeys.length > 0) {
+      const firstKey = errorKeys[0];
+      const firstErrorText = errors[firstKey];
+      setSubmitError(
+        errorKeys.length === 1
+          ? firstErrorText
+          : `${firstErrorText} (${errorKeys.length} fields need attention above.)`
+      );
+      const targetId = FIELD_INPUT_IDS[firstKey];
+      if (targetId && typeof document !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus({ preventScroll: true });
+          }
+        });
+      }
+      return false;
+    }
+
+    return true;
   };
 
   const handleSubmit = async (e) => {
@@ -235,6 +279,25 @@ export default function CheckoutPage({
 
     if (items.length === 0) {
       setSubmitError('Your cart is empty. Please add sweets before placing an order.');
+      return;
+    }
+
+    if (catalogLoading || configLoading) {
+      setSubmitError('Please wait while live prices and store settings finish loading.');
+      return;
+    }
+
+    if (catalogError || hasUnverifiedItems) {
+      setSubmitError(
+        'Current catalogue prices could not be verified. Please retry loading the catalogue before placing your order.'
+      );
+      return;
+    }
+
+    if (configError) {
+      setSubmitError(
+        'Delivery zones and store ordering settings could not be loaded. Please click Retry above before placing your order.'
+      );
       return;
     }
 
@@ -303,6 +366,7 @@ export default function CheckoutPage({
         special_instructions: form.specialInstructions.trim() || null,
         pickup_address: storeSettings?.address_text || siteConfig.contact.address,
         pickup_hours: storeSettings?.opening_hours_text || siteConfig.contact.openingHours,
+        store_whatsapp_number: storeSettings?.whatsapp_number || null,
       };
 
       clearCart();
@@ -377,7 +441,30 @@ export default function CheckoutPage({
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
-            {/* Config Loading / Error / Paused Banners */}
+            {/* Config & Catalogue Verification Banners */}
+            {catalogError && (
+              <div
+                role="alert"
+                className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white border border-maroon/40 text-sm text-burgundy shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-maroon shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">Unable to verify current catalogue prices</p>
+                    <p className="text-xs text-umber mt-0.5">{catalogError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={refetchCatalog}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-ivory hover:bg-ivory-dark border border-gold/45 text-xs font-medium text-burgundy shrink-0 self-start sm:self-center"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </div>
+            )}
+
             {configError && (
               <div
                 role="alert"
@@ -940,7 +1027,12 @@ export default function CheckoutPage({
                     type="submit"
                     disabled={
                       submitting ||
+                      configLoading ||
+                      Boolean(configError) ||
+                      catalogLoading ||
+                      Boolean(catalogError) ||
                       hasUnavailableItems ||
+                      hasUnverifiedItems ||
                       !isAcceptingOrders ||
                       belowMinOrder
                     }
@@ -950,6 +1042,11 @@ export default function CheckoutPage({
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />
                         <span>Placing Your Order…</span>
+                      </>
+                    ) : configLoading || catalogLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />
+                        <span>Verifying Store &amp; Prices…</span>
                       </>
                     ) : (
                       <span>Place Order — {formatPricePaise(estimatedTotalPaise)}</span>

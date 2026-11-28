@@ -185,8 +185,8 @@ export default function Navbar({
               </a>
 
               <a
-                href={isSubPage ? '/#contact' : '#contact'}
-                onClick={(e) => handleNavClick(e, 'contact')}
+                href={isSubPage ? '/#sweets' : '#sweets'}
+                onClick={(e) => handleNavClick(e, 'sweets')}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium tracking-wide border border-gold/50 rounded-sm transition-all duration-300 shadow-sm hover:shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
               >
                 <ShoppingBag className="w-4 h-4 text-gold-pale" aria-hidden="true" />
@@ -209,8 +209,8 @@ export default function Navbar({
               </a>
 
               <a
-                href={isSubPage ? '/#contact' : '#contact'}
-                onClick={(e) => handleNavClick(e, 'contact')}
+                href={isSubPage ? '/#sweets' : '#sweets'}
+                onClick={(e) => handleNavClick(e, 'sweets')}
                 className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-maroon text-ivory text-xs font-medium tracking-wide border border-gold/50 rounded-sm"
               >
                 Order Now
@@ -312,8 +312,8 @@ export default function Navbar({
 
           <div className="p-6 border-t border-gold/25 bg-ivory-dark/50">
             <a
-              href={isSubPage ? '/#contact' : '#contact'}
-              onClick={(e) => handleNavClick(e, 'contact')}
+              href={isSubPage ? '/#sweets' : '#sweets'}
+              onClick={(e) => handleNavClick(e, 'sweets')}
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium tracking-wide border border-gold/50 rounded-sm transition-colors"
             >
               <ShoppingBag className="w-4 h-4 text-gold-pale" aria-hidden="true" />

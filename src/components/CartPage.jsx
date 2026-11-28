@@ -6,6 +6,7 @@ import {
   ImageOff,
   Minus,
   Plus,
+  RefreshCw,
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
@@ -19,10 +20,17 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
     totalItems,
     subtotalPaise,
     hasUnavailableItems,
+    hasUnverifiedItems,
+    catalogLoading,
+    catalogError,
+    refetchCatalog,
     updateQuantity,
     removeItem,
     clearCart,
   } = useCart();
+
+  const checkoutBlocked =
+    catalogLoading || Boolean(catalogError) || hasUnavailableItems || hasUnverifiedItems;
 
   const formattedSubtotal = formatPricePaise(subtotalPaise) || '₹0';
 
@@ -90,7 +98,30 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Cart Items List */}
             <div className="lg:col-span-8 space-y-4">
-              {hasUnavailableItems && (
+              {catalogError && (
+                <div
+                  role="alert"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white border border-maroon/40 text-sm text-burgundy shadow-sm"
+                >
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-maroon shrink-0 mt-0.5" aria-hidden="true" />
+                    <p>
+                      Unable to verify current catalogue prices and availability right now. Please
+                      retry before proceeding to checkout.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={refetchCatalog}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-ivory hover:bg-ivory-dark border border-gold/45 text-xs font-medium text-burgundy shrink-0 self-start sm:self-center"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              )}
+
+              {!catalogError && hasUnavailableItems && (
                 <div
                   role="alert"
                   className="flex items-start gap-3 p-4 bg-white border border-maroon/40 text-sm text-burgundy shadow-sm"
@@ -280,11 +311,13 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                 <div className="mt-6 space-y-3">
                   <button
                     type="button"
-                    disabled={hasUnavailableItems}
+                    disabled={checkoutBlocked}
                     onClick={() => onNavigatePath('/checkout')}
                     className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-maroon hover:bg-burgundy disabled:bg-umber-light/40 disabled:cursor-not-allowed text-ivory text-sm font-medium tracking-wide border border-gold/50 rounded-[2px] transition-all shadow-sm hover:shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   >
-                    <span>Proceed to Checkout</span>
+                    <span>
+                      {catalogLoading ? 'Verifying Live Prices…' : 'Proceed to Checkout'}
+                    </span>
                     <ArrowRight className="w-4 h-4 text-gold-pale" aria-hidden="true" />
                   </button>
 

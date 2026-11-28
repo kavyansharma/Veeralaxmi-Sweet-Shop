@@ -40,7 +40,12 @@ function loadStoredCart() {
 }
 
 export function CartProvider({ children }) {
-  const { products, loading: catalogLoading } = useCatalog();
+  const {
+    products,
+    loading: catalogLoading,
+    error: catalogError,
+    refetch: refetchCatalog,
+  } = useCatalog();
   const [rawItems, setRawItems] = useState(loadStoredCart);
 
   useEffect(() => {
@@ -61,6 +66,37 @@ export function CartProvider({ children }) {
     }
 
     return rawItems.map((entry) => {
+      if (catalogLoading) {
+        return {
+          ...entry,
+          lineTotalPaise:
+            typeof entry.unitPricePaise === 'number'
+              ? entry.unitPricePaise * entry.quantity
+              : 0,
+          stockQuantity: null,
+          isVerified: false,
+          isAvailable: true,
+          unavailableReason: null,
+          maxQuantity: MAX_ITEM_QTY,
+        };
+      }
+
+      if (catalogError) {
+        return {
+          ...entry,
+          lineTotalPaise:
+            typeof entry.unitPricePaise === 'number'
+              ? entry.unitPricePaise * entry.quantity
+              : 0,
+          stockQuantity: null,
+          isVerified: false,
+          isAvailable: false,
+          unavailableReason:
+            'Unable to verify current price and availability. Please refresh the catalogue.',
+          maxQuantity: MAX_ITEM_QTY,
+        };
+      }
+
       const live = variantLookup.get(entry.variantId);
       if (!live) {
         return {
@@ -70,17 +106,20 @@ export function CartProvider({ children }) {
               ? entry.unitPricePaise * entry.quantity
               : 0,
           stockQuantity: null,
-          isAvailable: catalogLoading || products.length === 0 ? true : false,
-          unavailableReason:
-            !catalogLoading && products.length > 0
-              ? 'This item is no longer available in our active collection.'
-              : null,
+          isVerified: false,
+          isAvailable: false,
+          unavailableReason: 'This item is no longer available in our active collection.',
           maxQuantity: MAX_ITEM_QTY,
         };
       }
 
       const { product, variant } = live;
+      const hasValidPrice =
+        typeof variant.price_paise === 'number' &&
+        Number.isFinite(variant.price_paise) &&
+        variant.price_paise > 0;
       const inStock =
+        hasValidPrice &&
         variant.is_available &&
         product.isActive &&
         product.isAvailable &&
@@ -102,18 +141,21 @@ export function CartProvider({ children }) {
         imageUrl: product.primaryImage?.image_url || entry.imageUrl || null,
         imageAlt: product.primaryImage?.alt_text || product.name,
         quantity: entry.quantity,
-        lineTotalPaise: variant.price_paise * entry.quantity,
+        lineTotalPaise: hasValidPrice ? variant.price_paise * entry.quantity : 0,
         stockQuantity: variant.stock_quantity,
+        isVerified: hasValidPrice,
         isAvailable: inStock && !exceedsStock,
-        unavailableReason: !inStock
-          ? 'Currently out of stock.'
-          : exceedsStock
-            ? `Only ${variant.stock_quantity} available in stock.`
-            : null,
+        unavailableReason: !hasValidPrice
+          ? 'Current price for this item could not be verified.'
+          : !inStock
+            ? 'Currently out of stock.'
+            : exceedsStock
+              ? `Only ${variant.stock_quantity} available in stock.`
+              : null,
         maxQuantity,
       };
     });
-  }, [rawItems, products, catalogLoading]);
+  }, [rawItems, products, catalogLoading, catalogError]);
 
   const addItem = useCallback((product, variant, quantity = 1) => {
     if (!product || !variant?.id) return false;
@@ -204,6 +246,11 @@ export function CartProvider({ children }) {
     [items]
   );
 
+  const hasUnverifiedItems = useMemo(
+    () => catalogLoading || Boolean(catalogError) || items.some((item) => !item.isVerified),
+    [catalogLoading, catalogError, items]
+  );
+
   return (
     <CartContext.Provider
       value={{
@@ -211,6 +258,10 @@ export function CartProvider({ children }) {
         totalItems,
         subtotalPaise,
         hasUnavailableItems,
+        hasUnverifiedItems,
+        catalogLoading,
+        catalogError,
+        refetchCatalog,
         addItem,
         updateQuantity,
         removeItem,
