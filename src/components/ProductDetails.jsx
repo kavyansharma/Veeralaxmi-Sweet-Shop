@@ -298,11 +298,12 @@ export default function ProductDetails({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
                 {/* Product Photography Gallery */}
                 <div className="lg:col-span-6">
-                  <div className="relative aspect-[4/3] overflow-hidden border border-gold/30 bg-ivory-dark/50">
+                  <div className="relative aspect-[4/3] overflow-hidden border border-gold/35 bg-ivory-dark/40 shadow-sm">
                     {activeImage?.image_url ? (
                       <img
                         src={activeImage.image_url}
                         alt={activeImage.alt_text || product.name}
+                        decoding="async"
                         className="w-full h-full object-cover object-center"
                       />
                     ) : (

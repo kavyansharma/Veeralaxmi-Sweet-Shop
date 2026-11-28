@@ -54,8 +54,64 @@ export function formatWeightGrams(weightGrams) {
 }
 
 /**
+ * Verified local product photographs bundled under public/images/ for all 10
+ * heritage catalogue items. Supabase public.product_images rows always take
+ * priority when present; this map ensures crisp local photos render even when
+ * product_images has not yet been seeded or migrated to Supabase Storage.
+ */
+const LOCAL_PRODUCT_IMAGES = {
+  'mysore-pak': {
+    image_url: '/images/mysore-pak.jpg',
+    alt_text:
+      'Freshly cut golden ghee Mysore Pak pieces served on a banana leaf and antique brass plate',
+  },
+  jangiri: {
+    image_url: '/images/jangiri.jpg',
+    alt_text: 'Glossy saffron-orange South Indian Jangiri coils stacked on a hammered brass dish',
+  },
+  laddu: {
+    image_url: '/images/laddu.jpg',
+    alt_text:
+      'Golden South Indian Boondi Laddus garnished with roasted cashews and raisins in a brass bowl',
+  },
+  adhirasam: {
+    image_url: '/images/adhirasam.jpg',
+    alt_text: 'Traditional dark caramel Tamil Nadu Adhirasam discs arranged on a traditional plate',
+  },
+  badusha: {
+    image_url: '/images/badusha.jpg',
+    alt_text: 'Flaky golden South Indian Badusha pastries topped with pistachios',
+  },
+  halwa: {
+    image_url: '/images/halwa.jpg',
+    alt_text:
+      'Glossy dark amber South Indian wheat Halwa studded with roasted cashews on a fresh banana leaf',
+  },
+  'gulab-jamun': {
+    image_url: '/images/gulab-jamun.jpg',
+    alt_text:
+      'Soft mahogany-brown Gulab Jamuns glistening in saffron-cardamom syrup inside a hammered brass bowl',
+  },
+  'kaju-katli': {
+    image_url: '/images/kaju-katli.jpg',
+    alt_text:
+      'Diamond-cut smooth ivory Kaju Katli garnished with edible silver leaf on a brass-rimmed platter',
+  },
+  mixture: {
+    image_url: '/images/mixture.jpg',
+    alt_text:
+      'Traditional South Indian Madras Mixture with sev, peanuts, and curry leaves in an antique brass bowl',
+  },
+  murukku: {
+    image_url: '/images/murukku.jpg',
+    alt_text:
+      'Hand-twisted golden crispy Tamil Nadu Murukku spirals seasoned with sesame and cumin',
+  },
+};
+
+/**
  * Normalizes a raw Supabase product row with its joined category,
- * sorted variants, and sorted images.
+ * sorted variants, and sorted images (with local public/images/ fallback).
  */
 function normalizeProduct(row) {
   const rawCategory = Array.isArray(row.categories) ? row.categories[0] : row.categories;
@@ -81,10 +137,28 @@ function normalizeProduct(row) {
     allVariants[0] ||
     null;
 
-  const images = (Array.isArray(row.product_images) ? row.product_images : []).sort((a, b) => {
+  const dbImages = (Array.isArray(row.product_images) ? row.product_images : []).sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
     return a.display_order - b.display_order;
   });
+
+  const localFallback = row.slug ? LOCAL_PRODUCT_IMAGES[row.slug] : null;
+  const images =
+    dbImages.length > 0
+      ? dbImages
+      : localFallback
+        ? [
+            {
+              id: `local-${row.slug}`,
+              product_id: row.id,
+              image_url: localFallback.image_url,
+              storage_path: null,
+              alt_text: localFallback.alt_text,
+              is_primary: true,
+              display_order: 10,
+            },
+          ]
+        : [];
 
   const primaryImage = images[0] || null;
 
