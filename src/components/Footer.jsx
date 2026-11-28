@@ -6,7 +6,7 @@ import {
   isConfiguredUrl,
 } from '../config/siteConfig';
 import { useCatalog } from '../context/CatalogContext';
-import { BrandEmblem } from './Ornament';
+import { BrandLogo } from './Ornament';
 
 export default function Footer({ isProductDetail = false, onNavigateSection }) {
   const { storeSettings } = useCatalog();
@@ -31,9 +31,14 @@ export default function Footer({ isProductDetail = false, onNavigateSection }) {
             <a
               href={isProductDetail ? '/#home' : '#home'}
               onClick={(e) => handleFooterNav(e, 'home')}
-              className="inline-flex items-center gap-3 group"
+              className="inline-flex flex-col items-start gap-3 group"
+              aria-label="Veeralakshmi Sweet Stall — Home"
             >
-              <BrandEmblem className="w-11 h-11 shrink-0" variant="light" />
+              <BrandLogo
+                variant="on-dark"
+                imgClassName="h-12 sm:h-14"
+                className="transition-transform duration-300 group-hover:scale-[1.02]"
+              />
               <div>
                 <p className="font-display text-xl font-semibold text-ivory leading-tight">
                   {siteConfig.brandName}

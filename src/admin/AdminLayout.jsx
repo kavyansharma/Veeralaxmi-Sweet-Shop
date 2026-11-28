@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
-import { BrandEmblem } from '../components/Ornament';
+import { BrandLogo } from '../components/Ornament';
 import { useAdminAuth } from './AdminAuthContext';
 
 const NAV_ITEMS = [
@@ -39,21 +39,17 @@ export default function AdminLayout({ activeSection, onNavigatePath, children })
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-burgundy text-ivory border-r border-gold/35">
       {/* Brand Header */}
-      <div className="px-5 py-5 border-b border-gold/25 flex items-center justify-between gap-3">
+      <div className="px-5 py-5 border-b border-gold/25 flex items-start justify-between gap-3">
         <a
           href="/admin"
           onClick={(e) => handleNav(e, '/admin')}
-          className="flex items-center gap-3 min-w-0"
+          className="flex flex-col items-start gap-2 min-w-0"
+          aria-label="Veeralakshmi Sweet Stall Admin Console"
         >
-          <BrandEmblem className="w-10 h-10 shrink-0" variant="light" />
-          <div className="min-w-0">
-            <p className="font-display text-base font-semibold text-ivory leading-tight truncate">
-              {siteConfig.brandName}
-            </p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-gold-pale mt-0.5">
-              Admin Console
-            </p>
-          </div>
+          <BrandLogo variant="on-dark" imgClassName="h-10" />
+          <p className="text-[10px] uppercase tracking-[0.22em] text-gold-pale">
+            Admin Console
+          </p>
         </a>
         <button
           type="button"
@@ -166,13 +162,14 @@ export default function AdminLayout({ activeSection, onNavigatePath, children })
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="lg:hidden p-2 text-burgundy hover:text-maroon border border-gold/40 bg-ivory-light rounded-[2px]"
+              className="lg:hidden p-2 text-burgundy hover:text-maroon border border-gold/40 bg-ivory-light rounded-[2px] shrink-0"
               aria-label="Open admin menu"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
+            <BrandLogo imgClassName="h-7 sm:h-8" className="lg:hidden" />
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.22em] text-gold-dark font-semibold">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-gold-dark font-semibold truncate">
                 Veeralakshmi Sweet Stall
               </p>
               <h1 className="font-display text-lg sm:text-xl font-semibold text-burgundy leading-tight truncate">

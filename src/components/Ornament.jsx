@@ -1,56 +1,37 @@
 import React from 'react';
 
+export const BRAND_LOGO_SRC = '/images/veeralakshmi-logo.jpg';
+
 /**
- * Traditional Tamil Nadu lamp & lotus inspired geometric brand emblem.
+ * Official Veeralakshmi Sweet Stall logo rendered at its natural 1024x558
+ * aspect ratio (no stretching, cropping, or distortion) inside a refined
+ * ivory/antique-gold heritage frame that integrates cleanly on light or dark
+ * burgundy backgrounds.
  */
-export function BrandEmblem({ className = 'w-10 h-10', variant = 'maroon' }) {
-  const isLight = variant === 'light';
-  const outerFill = isLight ? '#651D2B' : '#42131D';
-  const strokeColor = '#DFC797';
-  const accentGold = '#B18A45';
+export function BrandLogo({
+  imgClassName = 'h-10 sm:h-11',
+  className = '',
+  variant = 'light',
+  alt = 'Veeralakshmi Sweet Stall logo',
+}) {
+  const frameStyles =
+    variant === 'on-dark'
+      ? 'bg-white px-2.5 py-1.5 border border-gold/60 shadow-sm rounded-[2px]'
+      : variant === 'plain'
+        ? 'bg-white'
+        : 'bg-white px-2 py-1 border border-gold/40 shadow-sm rounded-[2px]';
 
   return (
-    <svg
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-hidden="true"
-    >
-      <rect width="64" height="64" rx="10" fill={outerFill} />
-      <rect x="4" y="4" width="56" height="56" rx="7" stroke={accentGold} strokeWidth="1.4" />
-      <rect
-        x="8"
-        y="8"
-        width="48"
-        height="48"
-        rx="4"
-        stroke={strokeColor}
-        strokeOpacity="0.35"
-        strokeWidth="0.9"
+    <span className={`inline-flex items-center justify-center shrink-0 ${frameStyles} ${className}`}>
+      <img
+        src={BRAND_LOGO_SRC}
+        alt={alt}
+        width="1024"
+        height="558"
+        decoding="async"
+        className={`w-auto max-w-full object-contain block select-none ${imgClassName}`}
       />
-      {/* Traditional South Indian vilakku flame / lotus silhouette */}
-      <path
-        d="M32 13C35.2 19.6 41 24.4 41 31.6C41 36.6 37 40.2 32 40.2C27 40.2 23 36.6 23 31.6C23 24.4 28.8 19.6 32 13Z"
-        stroke={strokeColor}
-        strokeWidth="1.6"
-        fill="#651D2B"
-      />
-      <path
-        d="M32 19.2C33.8 23.2 36.6 26.2 36.6 30.8C36.6 33.7 34.5 35.9 32 35.9C29.5 35.9 27.4 33.7 27.4 30.8C27.4 26.2 30.2 23.2 32 19.2Z"
-        fill={accentGold}
-      />
-      {/* Brass lamp base / lotus petal arc */}
-      <path
-        d="M17.5 44.5C21.8 42.1 26.7 41.2 32 41.2C37.3 41.2 42.2 42.1 46.5 44.5C43.1 48.1 38 49.8 32 49.8C26 49.8 20.9 48.1 17.5 44.5Z"
-        stroke={strokeColor}
-        strokeWidth="1.5"
-        fill="#651D2B"
-      />
-      <circle cx="32" cy="10.2" r="1.4" fill={strokeColor} />
-      <circle cx="14.5" cy="32" r="1.3" fill={accentGold} />
-      <circle cx="49.5" cy="32" r="1.3" fill={accentGold} />
-    </svg>
+    </span>
   );
 }
 

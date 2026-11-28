@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Menu, X, ShoppingBag, ShoppingCart } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { useCart } from '../context/CartContext';
-import { BrandEmblem } from './Ornament';
+import { BrandLogo } from './Ornament';
 
 export default function Navbar({
   isSubPage = false,
@@ -126,15 +126,18 @@ export default function Navbar({
             <a
               href={isSubPage ? '/#home' : '#home'}
               onClick={(e) => handleNavClick(e, 'home')}
-              className="flex items-center gap-2.5 sm:gap-3 min-w-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
+              className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-sm"
               aria-label="Veeralakshmi Sweet Stall — Home"
             >
-              <BrandEmblem className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 transition-transform duration-300 group-hover:scale-105" />
+              <BrandLogo
+                imgClassName="h-9 sm:h-11"
+                className="transition-transform duration-300 group-hover:scale-[1.02]"
+              />
               <div className="flex flex-col min-w-0">
-                <span className="font-display text-base sm:text-xl font-semibold text-burgundy tracking-tight leading-tight truncate">
+                <span className="font-display text-sm sm:text-lg font-semibold text-burgundy tracking-tight leading-tight truncate">
                   {siteConfig.brandName}
                 </span>
-                <span className="text-[9px] sm:text-[11px] uppercase tracking-[0.13em] sm:tracking-[0.2em] text-gold-dark font-medium mt-0.5 truncate">
+                <span className="text-[8.5px] sm:text-[10px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-gold-dark font-medium mt-0.5 truncate">
                   {siteConfig.tagline}
                 </span>
               </div>
@@ -253,14 +256,14 @@ export default function Navbar({
             mobileOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
-          <div className="flex items-center justify-between gap-3 px-5 py-5 border-b border-gold/25 bg-burgundy text-ivory">
-            <div className="flex items-center gap-3 min-w-0">
-              <BrandEmblem className="w-9 h-9 shrink-0" variant="light" />
+          <div className="flex items-start justify-between gap-3 px-5 py-5 border-b border-gold/25 bg-burgundy text-ivory">
+            <div className="flex flex-col items-start gap-2 min-w-0">
+              <BrandLogo variant="on-dark" imgClassName="h-9" />
               <div className="min-w-0">
-                <p className="font-display text-[15px] font-semibold leading-tight truncate">
+                <p className="font-display text-sm font-semibold leading-tight truncate">
                   {siteConfig.brandName}
                 </p>
-                <p className="text-[9px] tracking-[0.16em] uppercase text-gold-pale mt-1">
+                <p className="text-[9px] tracking-[0.16em] uppercase text-gold-pale mt-0.5">
                   {siteConfig.tagline}
                 </p>
               </div>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2, Lock, LogOut, ShieldAlert } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
-import { BrandEmblem, CornerFlourish, SectionDivider } from '../components/Ornament';
+import { BrandLogo, CornerFlourish, SectionDivider } from '../components/Ornament';
 import { useAdminAuth } from './AdminAuthContext';
 
 export function AdminLoginPage({ onNavigatePath }) {
@@ -60,7 +60,7 @@ export function AdminLoginPage({ onNavigatePath }) {
           />
 
           <div className="text-center">
-            <BrandEmblem className="w-12 h-12 mx-auto mb-3" />
+            <BrandLogo variant="plain" imgClassName="h-16 sm:h-20" className="mx-auto mb-4" />
             <p className="text-[11px] uppercase tracking-[0.24em] text-gold-dark font-semibold">
               Private Administration
             </p>
