@@ -42,6 +42,7 @@ export default function CheckoutPage({
     subtotalPaise,
     hasUnavailableItems,
     hasUnverifiedItems,
+    hasProvisionalTestItems,
     catalogLoading,
     catalogError,
     refetchCatalog,
@@ -73,6 +74,7 @@ export default function CheckoutPage({
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [testValidationPassed, setTestValidationPassed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // One idempotency key per checkout attempt to guarantee zero duplicate orders
@@ -189,6 +191,7 @@ export default function CheckoutPage({
       });
     }
     if (submitError) setSubmitError('');
+    if (testValidationPassed) setTestValidationPassed(false);
   };
 
   const FIELD_INPUT_IDS = {
@@ -271,11 +274,27 @@ export default function CheckoutPage({
     return true;
   };
 
+  const handleTestValidateForm = () => {
+    setSubmitError('');
+    setTestValidationPassed(false);
+    if (validateForm()) {
+      setTestValidationPassed(true);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (inFlightRef.current || submitting) return;
 
     setSubmitError('');
+    setTestValidationPassed(false);
+
+    if (hasProvisionalTestItems) {
+      setSubmitError(
+        'Order submission is locked while TEST PRICES — NOT FINAL are in your cart. Replace TEST variants with owner-approved prices to enable live orders.'
+      );
+      return;
+    }
 
     if (items.length === 0) {
       setSubmitError('Your cart is empty. Please add sweets before placing an order.');
@@ -442,6 +461,26 @@ export default function CheckoutPage({
         ) : (
           <form onSubmit={handleSubmit} noValidate>
             {/* Config & Catalogue Verification Banners */}
+            {hasProvisionalTestItems && (
+              <div
+                role="status"
+                data-testid="checkout-test-prices-banner"
+                className="mb-6 flex items-start gap-3 p-4 bg-ivory border border-maroon/45 text-sm text-burgundy shadow-sm"
+              >
+                <AlertCircle className="w-5 h-5 text-maroon shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.15em] text-maroon">
+                    TEST PRICES — NOT FINAL (ORDER SUBMISSION LOCKED)
+                  </p>
+                  <p className="mt-1 text-xs sm:text-sm text-umber">
+                    Your cart includes provisional test variants. You can test delivery/pickup
+                    selection and checkout form validation below, but actual order submission is
+                    disabled until final shop prices are approved and loaded.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {catalogError && (
               <div
                 role="alert"
@@ -1023,10 +1062,35 @@ export default function CheckoutPage({
                     </div>
                   )}
 
+                  {testValidationPassed && hasProvisionalTestItems && (
+                    <div
+                      role="status"
+                      data-testid="checkout-test-validation-ok"
+                      className="mt-4 p-3.5 bg-ivory border border-gold/55 text-xs sm:text-sm text-burgundy flex items-start gap-2.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-maroon shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        Checkout form validation passed. Actual order submission remains disabled
+                        while TEST PRICES — NOT FINAL are active.
+                      </span>
+                    </div>
+                  )}
+
+                  {hasProvisionalTestItems && (
+                    <button
+                      type="button"
+                      onClick={handleTestValidateForm}
+                      className="mt-6 w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-ivory-light hover:bg-ivory text-burgundy text-xs sm:text-sm font-semibold tracking-wide border border-gold/50 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                    >
+                      <span>Validate Checkout Form (Test Mode)</span>
+                    </button>
+                  )}
+
                   <button
                     type="submit"
                     disabled={
                       submitting ||
+                      hasProvisionalTestItems ||
                       configLoading ||
                       Boolean(configError) ||
                       catalogLoading ||
@@ -1036,13 +1100,17 @@ export default function CheckoutPage({
                       !isAcceptingOrders ||
                       belowMinOrder
                     }
-                    className="mt-6 w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-maroon hover:bg-burgundy disabled:bg-umber-light/40 disabled:cursor-not-allowed text-ivory text-sm font-semibold tracking-wide border border-gold/50 rounded-[2px] transition-all shadow-sm hover:shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                    className={`${
+                      hasProvisionalTestItems ? 'mt-3' : 'mt-6'
+                    } w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-maroon hover:bg-burgundy disabled:bg-umber-light/40 disabled:cursor-not-allowed text-ivory text-sm font-semibold tracking-wide border border-gold/50 rounded-[2px] transition-all shadow-sm hover:shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold`}
                   >
                     {submitting ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />
                         <span>Placing Your Order…</span>
                       </>
+                    ) : hasProvisionalTestItems ? (
+                      <span>Order Submission Locked — TEST PRICES</span>
                     ) : configLoading || catalogLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />

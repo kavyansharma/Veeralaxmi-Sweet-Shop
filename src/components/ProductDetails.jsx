@@ -19,6 +19,8 @@ import {
   fetchProductBySlug,
   formatPricePaise,
   formatWeightGrams,
+  isProvisionalTestVariant,
+  productHasProvisionalTestVariants,
 } from '../lib/catalogService';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
 import { CornerFlourish, SectionDivider } from './Ornament';
@@ -376,6 +378,23 @@ export default function ProductDetails({
 
                   {/* Selected Variant Price Banner */}
                   <div className="mt-6 p-4 sm:p-5 bg-ivory-light border border-gold/30">
+                    {(isProvisionalTestVariant(selectedVariant) ||
+                      productHasProvisionalTestVariants(product)) && (
+                      <div
+                        role="status"
+                        data-testid="product-test-prices-notice"
+                        className="mb-3 px-3 py-2 bg-white border border-maroon/40 text-xs text-maroon"
+                      >
+                        <strong className="uppercase tracking-[0.14em]">
+                          TEST PRICES — NOT FINAL
+                        </strong>
+                        <span className="block text-umber mt-0.5">
+                          Provisional test pack price for cart testing only. Actual order submission
+                          is locked until final shop prices are set.
+                        </span>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div className="flex items-baseline gap-2.5">
                         <span className="font-display text-2xl sm:text-3xl font-semibold text-maroon">

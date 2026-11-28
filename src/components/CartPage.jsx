@@ -21,6 +21,7 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
     subtotalPaise,
     hasUnavailableItems,
     hasUnverifiedItems,
+    hasProvisionalTestItems,
     catalogLoading,
     catalogError,
     refetchCatalog,
@@ -98,6 +99,26 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Cart Items List */}
             <div className="lg:col-span-8 space-y-4">
+              {hasProvisionalTestItems && (
+                <div
+                  role="status"
+                  data-testid="cart-test-prices-banner"
+                  className="flex items-start gap-3 p-4 bg-ivory border border-maroon/45 text-sm text-burgundy shadow-sm"
+                >
+                  <AlertTriangle className="w-5 h-5 text-maroon shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.15em] text-maroon">
+                      TEST PRICES — NOT FINAL
+                    </p>
+                    <p className="mt-1 text-xs sm:text-sm text-umber">
+                      Your cart contains provisional test variants. You can test quantities,
+                      persistence, and checkout form validation, while final order submission
+                      remains locked until approved shop prices are loaded.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {catalogError && (
                 <div
                   role="alert"

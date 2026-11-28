@@ -1,5 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { fetchPublicStoreSettings, fetchStoreCatalog } from '../lib/catalogService';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  fetchPublicStoreSettings,
+  fetchStoreCatalog,
+  productHasProvisionalTestVariants,
+} from '../lib/catalogService';
 
 const CatalogContext = createContext(null);
 
@@ -72,12 +76,18 @@ export function CatalogProvider({ children }) {
     };
   }, []);
 
+  const hasProvisionalTestPrices = useMemo(
+    () => products.some((product) => productHasProvisionalTestVariants(product)),
+    [products]
+  );
+
   return (
     <CatalogContext.Provider
       value={{
         categories,
         products,
         storeSettings,
+        hasProvisionalTestPrices,
         loading,
         error,
         refetch: loadCatalog,

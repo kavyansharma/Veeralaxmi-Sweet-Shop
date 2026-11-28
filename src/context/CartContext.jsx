@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useCatalog } from './CatalogContext';
+import { isProvisionalTestVariant } from '../lib/catalogService';
 
 const CART_STORAGE_KEY = 'vlss_shopping_cart_v1';
 const MAX_ITEM_QTY = 100;
@@ -24,6 +25,7 @@ function loadStoredCart() {
       )
       .map((entry) => ({
         variantId: entry.variantId,
+        variantSku: typeof entry.variantSku === 'string' ? entry.variantSku : null,
         productId: entry.productId || null,
         productSlug: entry.productSlug || '',
         productName: entry.productName || 'Sweet',
@@ -74,6 +76,7 @@ export function CartProvider({ children }) {
               ? entry.unitPricePaise * entry.quantity
               : 0,
           stockQuantity: null,
+          isProvisionalTest: isProvisionalTestVariant(entry.variantSku),
           isVerified: false,
           isAvailable: true,
           unavailableReason: null,
@@ -89,6 +92,7 @@ export function CartProvider({ children }) {
               ? entry.unitPricePaise * entry.quantity
               : 0,
           stockQuantity: null,
+          isProvisionalTest: isProvisionalTestVariant(entry.variantSku),
           isVerified: false,
           isAvailable: false,
           unavailableReason:
@@ -106,6 +110,7 @@ export function CartProvider({ children }) {
               ? entry.unitPricePaise * entry.quantity
               : 0,
           stockQuantity: null,
+          isProvisionalTest: isProvisionalTestVariant(entry.variantSku),
           isVerified: false,
           isAvailable: false,
           unavailableReason: 'This item is no longer available in our active collection.',
@@ -132,6 +137,7 @@ export function CartProvider({ children }) {
 
       return {
         variantId: variant.id,
+        variantSku: variant.sku || null,
         productId: product.id,
         productSlug: product.slug,
         productName: product.name,
@@ -143,6 +149,7 @@ export function CartProvider({ children }) {
         quantity: entry.quantity,
         lineTotalPaise: hasValidPrice ? variant.price_paise * entry.quantity : 0,
         stockQuantity: variant.stock_quantity,
+        isProvisionalTest: isProvisionalTestVariant(variant),
         isVerified: hasValidPrice,
         isAvailable: inStock && !exceedsStock,
         unavailableReason: !hasValidPrice
@@ -174,6 +181,7 @@ export function CartProvider({ children }) {
         const nextQty = Math.min(stockCap, updated[existingIndex].quantity + safeQty);
         updated[existingIndex] = {
           ...updated[existingIndex],
+          variantSku: variant.sku || null,
           productId: product.id,
           productSlug: product.slug,
           productName: product.name,
@@ -191,6 +199,7 @@ export function CartProvider({ children }) {
         ...prev,
         {
           variantId: variant.id,
+          variantSku: variant.sku || null,
           productId: product.id,
           productSlug: product.slug,
           productName: product.name,
@@ -251,6 +260,11 @@ export function CartProvider({ children }) {
     [catalogLoading, catalogError, items]
   );
 
+  const hasProvisionalTestItems = useMemo(
+    () => items.some((item) => item.isProvisionalTest),
+    [items]
+  );
+
   return (
     <CartContext.Provider
       value={{
@@ -259,6 +273,7 @@ export function CartProvider({ children }) {
         subtotalPaise,
         hasUnavailableItems,
         hasUnverifiedItems,
+        hasProvisionalTestItems,
         catalogLoading,
         catalogError,
         refetchCatalog,

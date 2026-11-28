@@ -21,6 +21,26 @@ export function formatPricePaise(pricePaise) {
 }
 
 /**
+ * Returns true when a variant (or SKU string) is marked as a provisional
+ * TEST variant (SKU prefix "TEST-"), used to display test-price notices
+ * and lock live order submission until final shop prices are loaded.
+ */
+export function isProvisionalTestVariant(variantOrSku) {
+  const sku = typeof variantOrSku === 'string' ? variantOrSku : variantOrSku?.sku;
+  return typeof sku === 'string' && /^TEST-/i.test(sku.trim());
+}
+
+/**
+ * Returns true if any variant on a normalized product uses a provisional TEST- SKU.
+ */
+export function productHasProvisionalTestVariants(product) {
+  return (
+    Array.isArray(product?.allVariants) &&
+    product.allVariants.some((v) => isProvisionalTestVariant(v))
+  );
+}
+
+/**
  * Formats weight in grams into a readable label (e.g., 250g, 1 kg).
  */
 export function formatWeightGrams(weightGrams) {

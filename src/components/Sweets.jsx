@@ -7,7 +7,15 @@ import Reveal from './Reveal';
 import { SectionDivider } from './Ornament';
 
 export default function Sweets({ onSelectProduct }) {
-  const { categories, products, storeSettings, loading, error, refetch } = useCatalog();
+  const {
+    categories,
+    products,
+    storeSettings,
+    hasProvisionalTestPrices,
+    loading,
+    error,
+    refetch,
+  } = useCatalog();
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
   const generalWhatsAppUrl = buildGeneralWhatsAppUrl(storeSettings?.whatsapp_number);
 
@@ -239,6 +247,23 @@ export default function Sweets({ onSelectProduct }) {
         {/* Responsive Product Grid: 4 col xl, 3 col md, 2 col mobile, 1 col very narrow */}
         {!loading && !error && filteredProducts.length > 0 && (
           <>
+            {hasProvisionalTestPrices && (
+              <div
+                role="status"
+                data-testid="test-prices-banner"
+                className="mb-8 max-w-3xl mx-auto px-4 py-3 bg-ivory border border-maroon/40 text-center shadow-sm"
+              >
+                <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] text-maroon">
+                  TEST PRICES — NOT FINAL
+                </p>
+                <p className="mt-1 text-xs sm:text-sm text-umber">
+                  Provisional test pack sizes and prices are currently displayed for cart and
+                  storefront testing. Live order submission remains locked until final shop prices
+                  are approved by Veeralakshmi Sweet Stall.
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-6 lg:gap-7">
               {filteredProducts.map((product, index) => (
                 <Reveal key={product.id} delay={(index % 4) * 60} className="h-full">

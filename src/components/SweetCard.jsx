@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ImageOff, MessageCircle, ShoppingBag } from 'lucide-react';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
-import { formatPricePaise, formatWeightGrams } from '../lib/catalogService';
+import {
+  formatPricePaise,
+  formatWeightGrams,
+  isProvisionalTestVariant,
+} from '../lib/catalogService';
 import { useCatalog } from '../context/CatalogContext';
 import { useCart } from '../context/CartContext';
 
@@ -147,12 +151,17 @@ export default function SweetCard({ product, onSelectProduct }) {
         {/* Live Price & Cart / WhatsApp Actions */}
         <div className="mt-3.5 sm:mt-4 pt-3 sm:pt-3.5 border-t border-gold/20 flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
               <span className="font-display text-base sm:text-xl font-semibold text-maroon tracking-tight">
                 {formattedPrice || 'Price on enquiry'}
               </span>
               {formattedCompareAt && (
                 <span className="text-xs text-umber-light line-through">{formattedCompareAt}</span>
+              )}
+              {isProvisionalTestVariant(activeVariant) && (
+                <span className="px-1.5 py-0.5 bg-ivory border border-maroon/35 text-[9px] uppercase tracking-[0.12em] font-semibold text-maroon">
+                  TEST PRICE
+                </span>
               )}
             </div>
             {unitLabel && (
