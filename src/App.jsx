@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { CatalogProvider } from './context/CatalogContext';
 import { CartProvider } from './context/CartContext';
 import Navbar from './components/Navbar';
@@ -16,9 +16,12 @@ import CartPage from './components/CartPage';
 import CheckoutPage from './components/CheckoutPage';
 import OrderConfirmationPage from './components/OrderConfirmationPage';
 
+const AdminApp = lazy(() => import('./admin/AdminApp'));
+
 const LAST_ORDER_STORAGE_KEY = 'vlss_last_order_confirmation_v1';
 
 function parseRoute(pathname) {
+  if (/^\/admin(?:\/.*)?$/.test(pathname)) return { name: 'admin', pathname };
   if (/^\/cart\/?$/.test(pathname)) return { name: 'cart' };
   if (/^\/checkout\/?$/.test(pathname)) return { name: 'checkout' };
   if (/^\/order-confirmation\/?$/.test(pathname)) return { name: 'order-confirmation' };
@@ -112,6 +115,20 @@ export default function App() {
   }, []);
 
   const isSubPage = route.name !== 'home';
+
+  if (route.name === 'admin') {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen heritage-pattern-ivory flex items-center justify-center text-sm text-umber">
+            Loading Admin Console…
+          </div>
+        }
+      >
+        <AdminApp pathname={route.pathname} onNavigatePath={navigatePath} />
+      </Suspense>
+    );
+  }
 
   return (
     <CatalogProvider>

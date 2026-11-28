@@ -1,0 +1,710 @@
+import { supabase } from '../lib/supabase';
+
+export const PRODUCT_IMAGES_BUCKET = 'product-images';
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+/**
+ * Valid order status transitions matching public.guard_order_integrity()
+ * and orders_pickup_cannot_be_out_for_delivery constraint.
+ */
+export function getPermittedNextStatuses(currentStatus, fulfillmentType) {
+  switch (currentStatus) {
+    case 'pending':
+      return ['confirmed', 'cancelled'];
+    case 'confirmed':
+      return ['preparing', 'cancelled'];
+    case 'preparing':
+      return ['ready', 'cancelled'];
+    case 'ready':
+      return fulfillmentType === 'pickup'
+        ? ['completed', 'cancelled']
+        : ['out_for_delivery', 'completed', 'cancelled'];
+    case 'out_for_delivery':
+      return ['completed', 'cancelled'];
+    default:
+      return [];
+  }
+}
+
+export function slugifyText(input) {
+  return String(input || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function rupeesToPaise(rupeesInput) {
+  if (rupeesInput === '' || rupeesInput === null || rupeesInput === undefined) return null;
+  const num = Number(rupeesInput);
+  if (!Number.isFinite(num) || num < 0) return NaN;
+  return Math.round(num * 100);
+}
+
+export function paiseToRupeesInput(paise) {
+  if (paise === null || paise === undefined || !Number.isFinite(Number(paise))) return '';
+  const rupees = Number(paise) / 100;
+  return Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2);
+}
+
+function mapSupabaseError(error, fallback) {
+  if (!error) return fallback;
+  const msg = error.message || fallback;
+  if (/permission denied/i.test(msg)) {
+    return `${msg} — Please ensure the additive admin GRANT migration (20261129010000_admin_dashboard_grants.sql) has been applied in Supabase SQL Editor.`;
+  }
+  if (/row-level security/i.test(msg)) {
+    return `Access denied by database security policy: your admin role does not have permission for this action.`;
+  }
+  return msg;
+}
+
+// ============================================================================
+// ADMIN IDENTITY & OVERVIEW
+// ============================================================================
+
+export async function fetchOwnAdminProfile(authUserId) {
+  if (!authUserId) return null;
+  const { data, error } = await supabase
+    .from('admin_profiles')
+    .select('id, auth_user_id, full_name, role, phone, is_active, created_at')
+    .eq('auth_user_id', authUserId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(mapSupabaseError(error, 'Unable to verify admin profile.'));
+  }
+
+  return data || null;
+}
+
+export async function fetchAdminOverviewMetrics() {
+  const [ordersRes, productsRes, variantsRes] = await Promise.all([
+    supabase
+      .from('orders')
+      .select('id, order_number, customer_name, customer_phone, status, payment_status, fulfillment_type, total_paise, placed_at')
+      .order('placed_at', { ascending: false }),
+    supabase.from('products').select('id, name, is_active, is_available'),
+    supabase.from('product_variants').select('id, sku'),
+  ]);
+
+  if (ordersRes.error) throw new Error(mapSupabaseError(ordersRes.error, 'Failed to load orders.'));
+  if (productsRes.error) {
+    throw new Error(mapSupabaseError(productsRes.error, 'Failed to load products.'));
+  }
+  if (variantsRes.error) {
+    throw new Error(mapSupabaseError(variantsRes.error, 'Failed to load product variants.'));
+  }
+
+  const orders = ordersRes.data || [];
+  const products = productsRes.data || [];
+  const variants = variantsRes.data || [];
+
+  const testVariantCount = variants.filter(
+    (v) => typeof v.sku === 'string' && /^TEST-/i.test(v.sku.trim())
+  ).length;
+
+  return {
+    totalOrders: orders.length,
+    pendingOrders: orders.filter((o) => o.status === 'pending').length,
+    confirmedOrders: orders.filter((o) => o.status === 'confirmed').length,
+    completedOrders: orders.filter((o) => o.status === 'completed').length,
+    totalProducts: products.length,
+    unavailableProducts: products.filter((p) => !p.is_active || !p.is_available).length,
+    testVariantCount,
+    recentOrders: orders.slice(0, 6),
+  };
+}
+
+// ============================================================================
+// CATEGORIES & PRODUCTS
+// ============================================================================
+
+export async function fetchAdminCatalogData() {
+  const [catRes, prodRes] = await Promise.all([
+    supabase
+      .from('categories')
+      .select('id, name, slug, description, display_order, is_active')
+      .order('display_order', { ascending: true })
+      .order('name', { ascending: true }),
+    supabase
+      .from('products')
+      .select(
+        `
+        id,
+        category_id,
+        name,
+        slug,
+        short_description,
+        description,
+        ingredients,
+        allergens,
+        shelf_life_days,
+        is_vegetarian,
+        is_featured,
+        is_available,
+        is_active,
+        display_order,
+        created_at,
+        updated_at,
+        categories ( id, name, slug, is_active ),
+        product_variants (
+          id, product_id, sku, label, weight_grams, price_paise,
+          compare_at_price_paise, stock_quantity, is_default, is_available, display_order
+        ),
+        product_images (
+          id, product_id, image_url, storage_path, alt_text, is_primary, display_order
+        )
+      `
+      )
+      .order('display_order', { ascending: true })
+      .order('name', { ascending: true }),
+  ]);
+
+  if (catRes.error) throw new Error(mapSupabaseError(catRes.error, 'Failed to load categories.'));
+  if (prodRes.error) throw new Error(mapSupabaseError(prodRes.error, 'Failed to load products.'));
+
+  const products = (prodRes.data || []).map((row) => ({
+    ...row,
+    product_variants: [...(row.product_variants || [])].sort(
+      (a, b) => a.display_order - b.display_order || a.weight_grams - b.weight_grams
+    ),
+    product_images: [...(row.product_images || [])].sort(
+      (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order
+    ),
+  }));
+
+  return {
+    categories: catRes.data || [],
+    products,
+  };
+}
+
+export async function createProduct(payload) {
+  const { data, error } = await supabase
+    .from('products')
+    .insert({
+      category_id: payload.category_id,
+      name: payload.name.trim(),
+      slug: payload.slug.trim(),
+      short_description: payload.short_description?.trim() || null,
+      description: payload.description?.trim() || null,
+      ingredients: payload.ingredients?.trim() || null,
+      allergens: payload.allergens || [],
+      shelf_life_days: payload.shelf_life_days ? Number(payload.shelf_life_days) : null,
+      is_vegetarian: payload.is_vegetarian !== false,
+      is_featured: Boolean(payload.is_featured),
+      is_available: payload.is_available !== false,
+      is_active: payload.is_active !== false,
+      display_order: Number(payload.display_order) || 0,
+    })
+    .select()
+    .single();
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to create product.'));
+  return data;
+}
+
+export async function updateProduct(productId, payload) {
+  const { data, error } = await supabase
+    .from('products')
+    .update(payload)
+    .eq('id', productId)
+    .select()
+    .single();
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to update product.'));
+  return data;
+}
+
+// ============================================================================
+// PRODUCT VARIANTS (Weights, Prices, SKUs, Stock, Default)
+// ============================================================================
+
+export async function saveProductVariant(productId, variantPayload, variantId = null) {
+  const row = {
+    product_id: productId,
+    sku: variantPayload.sku?.trim() || null,
+    label: variantPayload.label.trim(),
+    weight_grams: Number(variantPayload.weight_grams),
+    price_paise: Number(variantPayload.price_paise),
+    compare_at_price_paise:
+      variantPayload.compare_at_price_paise !== null &&
+      variantPayload.compare_at_price_paise !== undefined
+        ? Number(variantPayload.compare_at_price_paise)
+        : null,
+    stock_quantity:
+      variantPayload.stock_quantity === '' ||
+      variantPayload.stock_quantity === null ||
+      variantPayload.stock_quantity === undefined
+        ? null
+        : Number(variantPayload.stock_quantity),
+    is_default: Boolean(variantPayload.is_default),
+    is_available: variantPayload.is_available !== false,
+    display_order: Number(variantPayload.display_order) || 0,
+  };
+
+  // Respect partial unique index idx_product_variants_one_default before setting a new default
+  if (row.is_default) {
+    const clearQuery = supabase
+      .from('product_variants')
+      .update({ is_default: false })
+      .eq('product_id', productId)
+      .eq('is_default', true);
+    if (variantId) clearQuery.neq('id', variantId);
+    const { error: clearErr } = await clearQuery;
+    if (clearErr) {
+      throw new Error(mapSupabaseError(clearErr, 'Failed to update default variant flag.'));
+    }
+  }
+
+  if (variantId) {
+    const { data, error } = await supabase
+      .from('product_variants')
+      .update(row)
+      .eq('id', variantId)
+      .select()
+      .single();
+    if (error) throw new Error(mapSupabaseError(error, 'Failed to update variant.'));
+    return data;
+  }
+
+  const { data, error } = await supabase
+    .from('product_variants')
+    .insert(row)
+    .select()
+    .single();
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to add variant.'));
+  return data;
+}
+
+export async function setDefaultVariant(productId, variantId) {
+  const { error: clearErr } = await supabase
+    .from('product_variants')
+    .update({ is_default: false })
+    .eq('product_id', productId)
+    .eq('is_default', true);
+  if (clearErr) throw new Error(mapSupabaseError(clearErr, 'Failed to clear previous default.'));
+
+  const { error } = await supabase
+    .from('product_variants')
+    .update({ is_default: true })
+    .eq('id', variantId);
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to set default variant.'));
+}
+
+export async function deleteProductVariant(variantId) {
+  // Check historical order_items references first to protect order traceability
+  const { count, error: refErr } = await supabase
+    .from('order_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('product_variant_id', variantId);
+
+  if (refErr) {
+    throw new Error(mapSupabaseError(refErr, 'Unable to verify historical order references.'));
+  }
+
+  if ((count || 0) > 0) {
+    throw new Error(
+      `This variant is referenced by ${count} historical order item(s) and cannot be deleted. Mark it as Unavailable instead.`
+    );
+  }
+
+  const { error } = await supabase.from('product_variants').delete().eq('id', variantId);
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to delete variant.'));
+}
+
+// ============================================================================
+// PRODUCT IMAGES (Validated Upload to Supabase Storage + Replace/Reorder/Remove)
+// ============================================================================
+
+export function validateImageFile(file) {
+  if (!file) return 'Please choose an image file.';
+  if (!ALLOWED_IMAGE_MIME_TYPES.includes(file.type)) {
+    return 'Only JPEG, PNG, and WebP images are permitted.';
+  }
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    return 'Image file size must be 5 MB or smaller.';
+  }
+  return null;
+}
+
+function sanitizeFilename(name) {
+  const parts = String(name || 'image.jpg').split('.');
+  const ext = (parts.pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const base = parts
+    .join('-')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `${base || 'sweet'}-${Date.now()}.${ext}`;
+}
+
+export async function uploadProductImage({
+  productId,
+  productSlug,
+  file,
+  altText,
+  isPrimary,
+  displayOrder,
+  replaceImage = null,
+}) {
+  const fileError = validateImageFile(file);
+  if (fileError) throw new Error(fileError);
+
+  const safeFile = sanitizeFilename(file.name);
+  const storagePath = `products/${productSlug || productId}/${safeFile}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .upload(storagePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    });
+
+  if (uploadErr) {
+    const msg = uploadErr.message || 'Image upload failed.';
+    if (/bucket not found/i.test(msg)) {
+      throw new Error(
+        `Supabase Storage bucket "${PRODUCT_IMAGES_BUCKET}" was not found. Create it in Supabase Storage with public read and manager/owner write policies first.`
+      );
+    }
+    throw new Error(mapSupabaseError(uploadErr, 'Failed to upload image to Supabase Storage.'));
+  }
+
+  const { data: pubData } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(storagePath);
+  const imageUrl = pubData?.publicUrl;
+  if (!imageUrl) {
+    throw new Error('Could not resolve public URL for uploaded image.');
+  }
+
+  if (replaceImage) {
+    const { data, error } = await supabase
+      .from('product_images')
+      .update({
+        image_url: imageUrl,
+        storage_path: storagePath,
+        alt_text: altText?.trim() || replaceImage.alt_text,
+      })
+      .eq('id', replaceImage.id)
+      .select()
+      .single();
+
+    if (error) {
+      await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([storagePath]).catch(() => {});
+      throw new Error(mapSupabaseError(error, 'Failed to update product image record.'));
+    }
+
+    if (replaceImage.storage_path) {
+      await supabase.storage
+        .from(PRODUCT_IMAGES_BUCKET)
+        .remove([replaceImage.storage_path])
+        .catch(() => {});
+    }
+    return data;
+  }
+
+  if (isPrimary) {
+    await supabase
+      .from('product_images')
+      .update({ is_primary: false })
+      .eq('product_id', productId)
+      .eq('is_primary', true);
+  }
+
+  const { data, error } = await supabase
+    .from('product_images')
+    .insert({
+      product_id: productId,
+      image_url: imageUrl,
+      storage_path: storagePath,
+      alt_text: altText?.trim() || productSlug || 'Product image',
+      is_primary: Boolean(isPrimary),
+      display_order: Number(displayOrder) || 10,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([storagePath]).catch(() => {});
+    throw new Error(mapSupabaseError(error, 'Failed to save product image record.'));
+  }
+
+  return data;
+}
+
+export async function setPrimaryProductImage(productId, imageId) {
+  const { error: clearErr } = await supabase
+    .from('product_images')
+    .update({ is_primary: false })
+    .eq('product_id', productId)
+    .eq('is_primary', true);
+  if (clearErr) throw new Error(mapSupabaseError(clearErr, 'Failed to update primary image.'));
+
+  const { error } = await supabase
+    .from('product_images')
+    .update({ is_primary: true })
+    .eq('id', imageId);
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to set primary image.'));
+}
+
+export async function reorderProductImages(orderedImages) {
+  const updates = orderedImages.map((img, idx) =>
+    supabase
+      .from('product_images')
+      .update({ display_order: (idx + 1) * 10 })
+      .eq('id', img.id)
+  );
+  const results = await Promise.all(updates);
+  const failed = results.find((r) => r.error);
+  if (failed?.error) {
+    throw new Error(mapSupabaseError(failed.error, 'Failed to reorder product images.'));
+  }
+}
+
+export async function removeProductImage(image) {
+  const { error } = await supabase.from('product_images').delete().eq('id', image.id);
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to remove product image.'));
+
+  if (image.storage_path) {
+    await supabase.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .remove([image.storage_path])
+      .catch(() => {});
+  }
+}
+
+// ============================================================================
+// ORDERS, ITEMS, PAYMENTS & AUDIT EVENTS
+// ============================================================================
+
+export async function fetchAdminOrders() {
+  const { data, error } = await supabase
+    .from('orders')
+    .select(
+      `
+      id,
+      order_number,
+      customer_id,
+      delivery_zone_id,
+      channel,
+      fulfillment_type,
+      status,
+      payment_status,
+      payment_method_preference,
+      stock_reserved,
+      customer_name,
+      customer_phone,
+      customer_email,
+      delivery_address_line1,
+      delivery_address_line2,
+      delivery_landmark,
+      delivery_city,
+      delivery_state,
+      delivery_postal_code,
+      occasion_type,
+      special_instructions,
+      currency,
+      subtotal_paise,
+      discount_paise,
+      delivery_fee_paise,
+      tax_paise,
+      total_paise,
+      placed_at,
+      confirmed_at,
+      completed_at,
+      cancelled_at,
+      cancellation_reason,
+      delivery_zones ( id, name, estimated_delivery_text ),
+      order_items (
+        id, product_id, product_variant_id,
+        product_name_snapshot, variant_label_snapshot,
+        weight_grams_snapshot, unit_price_paise_snapshot,
+        quantity, line_total_paise, item_notes, created_at
+      ),
+      payments (
+        id, amount_paise, currency, method, provider, status,
+        verification_source, paid_at, refunded_amount_paise, created_at
+      ),
+      order_events (
+        id, event_type, from_status, to_status, actor_type,
+        is_customer_visible, description, created_at
+      )
+    `
+    )
+    .order('placed_at', { ascending: false });
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to load orders.'));
+
+  return (data || []).map((order) => ({
+    ...order,
+    order_items: [...(order.order_items || [])].sort(
+      (a, b) => new Date(a.created_at) - new Date(b.created_at)
+    ),
+    order_events: [...(order.order_events || [])].sort(
+      (a, b) => new Date(b.created_at) - new Date(a.created_at)
+    ),
+  }));
+}
+
+export async function updateOrderStatus(orderId, nextStatus, cancellationReason = null) {
+  const payload = { status: nextStatus };
+  if (nextStatus === 'cancelled' && cancellationReason?.trim()) {
+    payload.cancellation_reason = cancellationReason.trim();
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update(payload)
+    .eq('id', orderId)
+    .select('id, status, confirmed_at, completed_at, cancelled_at, cancellation_reason')
+    .single();
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to update order status.'));
+  return data;
+}
+
+export async function appendOrderAdminNote(
+  orderId,
+  description,
+  isCustomerVisible = false,
+  actor = {}
+) {
+  const text = description?.trim();
+  if (!text) throw new Error('Note text cannot be empty.');
+
+  const { data, error } = await supabase
+    .from('order_events')
+    .insert({
+      order_id: orderId,
+      event_type: 'note_added',
+      actor_type: 'admin',
+      actor_admin_id: actor.adminProfileId || null,
+      actor_user_id: actor.userId || null,
+      is_customer_visible: Boolean(isCustomerVisible),
+      description: text,
+    })
+    .select()
+    .single();
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to add order note.'));
+  return data;
+}
+
+// ============================================================================
+// STORE SETTINGS & DELIVERY ZONES
+// ============================================================================
+
+export async function fetchAdminSettingsAndZones() {
+  const [settingsRes, zonesRes] = await Promise.all([
+    supabase
+      .from('store_settings')
+      .select(
+        `
+        id, singleton_key, store_name, tagline,
+        contact_phone, whatsapp_number, contact_email,
+        address_text, opening_hours_text,
+        google_maps_embed_url, google_maps_directions_url,
+        instagram_url, facebook_url,
+        is_accepting_orders, min_order_paise, default_delivery_fee_paise,
+        currency, updated_by, updated_at
+      `
+      )
+      .eq('singleton_key', true)
+      .maybeSingle(),
+    supabase
+      .from('delivery_zones')
+      .select(
+        `
+        id, name, postal_codes, delivery_fee_paise, min_order_paise,
+        free_delivery_threshold_paise, estimated_delivery_text,
+        is_active, display_order, updated_at
+      `
+      )
+      .order('display_order', { ascending: true })
+      .order('name', { ascending: true }),
+  ]);
+
+  if (settingsRes.error) {
+    throw new Error(mapSupabaseError(settingsRes.error, 'Failed to load store settings.'));
+  }
+  if (zonesRes.error) {
+    throw new Error(mapSupabaseError(zonesRes.error, 'Failed to load delivery zones.'));
+  }
+
+  return {
+    settings: settingsRes.data || null,
+    zones: zonesRes.data || [],
+  };
+}
+
+export async function updateStoreSettings(settingsId, payload) {
+  const { data, error } = await supabase
+    .from('store_settings')
+    .update({
+      store_name: payload.store_name.trim(),
+      tagline: payload.tagline.trim(),
+      contact_phone: payload.contact_phone?.trim() || null,
+      whatsapp_number: payload.whatsapp_number?.trim() || null,
+      contact_email: payload.contact_email?.trim() || null,
+      address_text: payload.address_text?.trim() || null,
+      opening_hours_text: payload.opening_hours_text?.trim() || null,
+      google_maps_embed_url: payload.google_maps_embed_url?.trim() || null,
+      google_maps_directions_url: payload.google_maps_directions_url?.trim() || null,
+      instagram_url: payload.instagram_url?.trim() || null,
+      facebook_url: payload.facebook_url?.trim() || null,
+      is_accepting_orders: Boolean(payload.is_accepting_orders),
+      min_order_paise: Number(payload.min_order_paise) || 0,
+      default_delivery_fee_paise: Number(payload.default_delivery_fee_paise) || 0,
+    })
+    .eq('id', settingsId)
+    .select()
+    .single();
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to save store settings.'));
+  return data;
+}
+
+export async function saveDeliveryZone(payload, zoneId = null) {
+  const row = {
+    name: payload.name.trim(),
+    postal_codes: payload.postal_codes || [],
+    delivery_fee_paise: Number(payload.delivery_fee_paise) || 0,
+    min_order_paise: Number(payload.min_order_paise) || 0,
+    free_delivery_threshold_paise:
+      payload.free_delivery_threshold_paise === null ||
+      payload.free_delivery_threshold_paise === undefined
+        ? null
+        : Number(payload.free_delivery_threshold_paise),
+    estimated_delivery_text: payload.estimated_delivery_text?.trim() || null,
+    is_active: payload.is_active !== false,
+    display_order: Number(payload.display_order) || 0,
+  };
+
+  if (zoneId) {
+    const { data, error } = await supabase
+      .from('delivery_zones')
+      .update(row)
+      .eq('id', zoneId)
+      .select()
+      .single();
+    if (error) throw new Error(mapSupabaseError(error, 'Failed to update delivery zone.'));
+    return data;
+  }
+
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .insert(row)
+    .select()
+    .single();
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to create delivery zone.'));
+  return data;
+}
+
+export async function deleteDeliveryZone(zoneId) {
+  const { error } = await supabase.from('delivery_zones').delete().eq('id', zoneId);
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to delete delivery zone.'));
+}
