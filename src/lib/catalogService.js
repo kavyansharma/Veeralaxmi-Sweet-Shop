@@ -54,48 +54,75 @@ export function formatWeightGrams(weightGrams) {
 }
 
 /**
- * Verified local product photographs bundled under public/images/ for all 10
- * heritage catalogue items. Supabase public.product_images rows always take
- * priority when present; this map ensures crisp local photos render even when
- * product_images has not yet been seeded or migrated to Supabase Storage.
+ * Verified local product photographs bundled under public/images/ for all
+ * active and legacy catalogue items. Supabase public.product_images rows always
+ * take priority when present (including photos uploaded by the admin); this map
+ * provides crisp default photos whenever product_images has no custom uploads.
  */
 const LOCAL_PRODUCT_IMAGES = {
-  'mysore-pak': {
-    image_url: '/images/mysore-pak.jpg',
-    alt_text:
-      'Freshly cut golden ghee Mysore Pak pieces served on a banana leaf and antique brass plate',
-  },
-  jangiri: {
-    image_url: '/images/jangiri.jpg',
-    alt_text: 'Glossy saffron-orange South Indian Jangiri coils stacked on a hammered brass dish',
-  },
   laddu: {
     image_url: '/images/laddu.jpg',
     alt_text:
       'Golden South Indian Boondi Laddus garnished with roasted cashews and raisins in a brass bowl',
   },
-  adhirasam: {
-    image_url: '/images/adhirasam.jpg',
-    alt_text: 'Traditional dark caramel Tamil Nadu Adhirasam discs arranged on a traditional plate',
-  },
-  badusha: {
-    image_url: '/images/badusha.jpg',
-    alt_text: 'Flaky golden South Indian Badusha pastries topped with pistachios',
-  },
-  halwa: {
-    image_url: '/images/halwa.jpg',
+  'special-laddu': {
+    image_url: '/images/special-laddu.jpg',
     alt_text:
-      'Glossy dark amber South Indian wheat Halwa studded with roasted cashews on a fresh banana leaf',
+      'Rich golden-saffron Special Laddus made with fine boondi pearls studded with cashews, pistachios, and melon seeds',
   },
-  'gulab-jamun': {
-    image_url: '/images/gulab-jamun.jpg',
+  'malai-khaja': {
+    image_url: '/images/malai-khaja.jpg',
     alt_text:
-      'Soft mahogany-brown Gulab Jamuns glistening in saffron-cardamom syrup inside a hammered brass bowl',
+      'Syrup-glazed golden layered South Indian Malai Khaja pastries filled with creamy khoya',
+  },
+  'mysore-pak': {
+    image_url: '/images/mysore-pak.jpg',
+    alt_text:
+      'Freshly cut golden Mysore Pak pieces served on a banana leaf and antique brass plate',
+  },
+  'ghee-mysore-pak': {
+    image_url: '/images/ghee-mysore-pak.jpg',
+    alt_text:
+      'Soft, dense, golden-yellow pure Ghee Mysore Pak bars with a rich velvety ghee sheen',
+  },
+  'horlicks-mysore-pak': {
+    image_url: '/images/horlicks-mysore-pak.jpg',
+    alt_text:
+      'Velvety pale malted-beige Horlicks Mysore Pak bars with a smooth fudge-like crumb',
+  },
+  'otta-mysore-pak': {
+    image_url: '/images/otta-mysore-pak.jpg',
+    alt_text:
+      'Traditional crisp porous Otta Mysore Pak blocks with airy honeycomb texture and caramelized golden center',
+  },
+  dabbi: {
+    image_url: '/images/dabbi.jpg',
+    alt_text:
+      'Smooth pale creamy-ivory South Indian Dabbi square fudge blocks with a delicate melt-in-the-mouth texture',
+  },
+  'milk-sweet': {
+    image_url: '/images/milk-sweet.jpg',
+    alt_text:
+      'Thick slow-reduced pale-caramel South Indian Milk Sweet squares with fine grainy condensed-milk texture',
   },
   'kaju-katli': {
     image_url: '/images/kaju-katli.jpg',
     alt_text:
       'Diamond-cut smooth ivory Kaju Katli garnished with edible silver leaf on a brass-rimmed platter',
+  },
+  badusha: {
+    image_url: '/images/badusha.jpg',
+    alt_text: 'Flaky golden South Indian Badusha pastries topped with pistachios',
+  },
+  jalebi: {
+    image_url: '/images/jalebi.jpg',
+    alt_text:
+      'Large crisp golden-saffron concentric Jalebi spiral coils glistening with sugar syrup',
+  },
+  'mini-jalebi': {
+    image_url: '/images/mini-jalebi.jpg',
+    alt_text:
+      'Delicate bite-sized miniature crisp golden-amber Mini Jalebi spirals glazed in sugar syrup',
   },
   mixture: {
     image_url: '/images/mixture.jpg',
@@ -106,6 +133,25 @@ const LOCAL_PRODUCT_IMAGES = {
     image_url: '/images/murukku.jpg',
     alt_text:
       'Hand-twisted golden crispy Tamil Nadu Murukku spirals seasoned with sesame and cumin',
+  },
+  // Legacy inactive catalogue items preserved for historical order references
+  jangiri: {
+    image_url: '/images/jangiri.jpg',
+    alt_text: 'Glossy saffron-orange South Indian Jangiri coils stacked on a hammered brass dish',
+  },
+  adhirasam: {
+    image_url: '/images/adhirasam.jpg',
+    alt_text: 'Traditional dark caramel Tamil Nadu Adhirasam discs arranged on a traditional plate',
+  },
+  halwa: {
+    image_url: '/images/halwa.jpg',
+    alt_text:
+      'Glossy dark amber South Indian wheat Halwa studded with roasted cashews on a fresh banana leaf',
+  },
+  'gulab-jamun': {
+    image_url: '/images/gulab-jamun.jpg',
+    alt_text:
+      'Soft mahogany-brown Gulab Jamuns glistening in saffron-cardamom syrup inside a hammered brass bowl',
   },
 };
 
