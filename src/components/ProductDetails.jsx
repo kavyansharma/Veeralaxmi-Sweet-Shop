@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Check,
   Clock,
-  ImageOff,
   Leaf,
   MessageCircle,
   Minus,
@@ -24,6 +23,7 @@ import {
 } from '../lib/catalogService';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import ProductImagePlaceholder from './ProductImagePlaceholder';
 import SweetCard from './SweetCard';
 
 export default function ProductDetails({
@@ -49,6 +49,7 @@ export default function ProductDetails({
 
   const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
@@ -148,6 +149,10 @@ export default function ProductDetails({
 
   const images = product?.images || [];
   const activeImage = images[selectedImageIndex] || images[0] || null;
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [activeImage?.image_url, product?.id]);
 
   const relatedProducts = useMemo(() => {
     if (!product) return [];
@@ -298,21 +303,17 @@ export default function ProductDetails({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
                 {/* Product Photography Gallery */}
                 <div className="lg:col-span-6">
-                  <div className="relative aspect-[4/3] overflow-hidden border border-gold/35 bg-ivory-dark/40 shadow-sm">
-                    {activeImage?.image_url ? (
+                  <div className="relative aspect-[4/3] overflow-hidden border border-gold/35 bg-burgundy-deep shadow-sm">
+                    {activeImage?.image_url && !imageFailed ? (
                       <img
                         src={activeImage.image_url}
                         alt={activeImage.alt_text || product.name}
                         decoding="async"
+                        onError={() => setImageFailed(true)}
                         className="w-full h-full object-cover object-center"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-umber-light p-6 text-center">
-                        <ImageOff className="w-8 h-8 text-gold/70 mb-2" aria-hidden="true" />
-                        <span className="text-xs uppercase tracking-[0.18em]">
-                          Product photograph coming soon
-                        </span>
-                      </div>
+                      <ProductImagePlaceholder productName={product.name} size="detail" />
                     )}
                   </div>
 

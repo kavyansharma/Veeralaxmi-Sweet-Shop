@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ImageOff, MessageCircle, ShoppingBag } from 'lucide-react';
+import { Check, MessageCircle, ShoppingBag } from 'lucide-react';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
 import {
   formatPricePaise,
@@ -8,6 +8,7 @@ import {
 } from '../lib/catalogService';
 import { useCatalog } from '../context/CatalogContext';
 import { useCart } from '../context/CartContext';
+import ProductImagePlaceholder from './ProductImagePlaceholder';
 
 export default function SweetCard({ product, onSelectProduct }) {
   const { storeSettings } = useCatalog();
@@ -17,10 +18,17 @@ export default function SweetCard({ product, onSelectProduct }) {
     product.defaultVariant?.id || availableVariants[0]?.id || null
   );
   const [justAdded, setJustAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const primaryImage = product.primaryImage;
 
   useEffect(() => {
     setSelectedVariantId(product.defaultVariant?.id || availableVariants[0]?.id || null);
   }, [product.id, product.defaultVariant?.id]);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [primaryImage?.image_url]);
 
   const activeVariant =
     availableVariants.find((v) => v.id === selectedVariantId) ||
@@ -51,9 +59,9 @@ export default function SweetCard({ product, onSelectProduct }) {
     storeSettings?.whatsapp_number
   );
   const productHref = `/products/${encodeURIComponent(product.slug)}`;
-  const primaryImage = product.primaryImage;
   const categoryLabel = product.category?.name || 'Collection';
   const summaryText = product.shortDescription || product.description;
+  const showRealImage = Boolean(primaryImage?.image_url && !imageFailed);
 
   const handleOpenProduct = (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -79,27 +87,27 @@ export default function SweetCard({ product, onSelectProduct }) {
         href={productHref}
         onClick={handleOpenProduct}
         aria-label={`View details for ${product.name}`}
-        className="relative block aspect-[4/3] overflow-hidden bg-ivory-dark/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+        className="relative block aspect-[4/3] overflow-hidden bg-burgundy-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
       >
-        {primaryImage?.image_url ? (
-          <img
-            src={primaryImage.image_url}
-            alt={primaryImage.alt_text || product.name}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-          />
+        {showRealImage ? (
+          <>
+            <img
+              src={primaryImage.image_url}
+              alt={primaryImage.alt_text || product.name}
+              loading="lazy"
+              decoding="async"
+              onError={() => setImageFailed(true)}
+              className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-t from-burgundy-deep/45 via-transparent to-burgundy-deep/10 opacity-65 group-hover:opacity-45 transition-opacity duration-300 pointer-events-none"
+              aria-hidden="true"
+            />
+          </>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-ivory-dark/70 text-umber-light p-4 text-center">
-            <ImageOff className="w-6 h-6 text-gold/70 mb-1.5" aria-hidden="true" />
-            <span className="text-[11px] uppercase tracking-[0.16em]">Photo coming soon</span>
-          </div>
+          <ProductImagePlaceholder productName={product.name} size="card" />
         )}
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-burgundy-deep/45 via-transparent to-burgundy-deep/10 opacity-65 group-hover:opacity-45 transition-opacity duration-300 pointer-events-none"
-          aria-hidden="true"
-        />
-        <span className="absolute top-2.5 left-2.5 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-burgundy/85 backdrop-blur-sm text-gold-pale text-[9px] sm:text-[10px] uppercase tracking-[0.16em] font-medium border border-gold/30 max-w-[85%] truncate">
+        <span className="absolute top-2.5 left-2.5 z-20 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-burgundy/90 backdrop-blur-sm text-gold-pale text-[9px] sm:text-[10px] uppercase tracking-[0.16em] font-medium border border-gold/40 max-w-[85%] truncate">
           {categoryLabel}
         </span>
       </a>

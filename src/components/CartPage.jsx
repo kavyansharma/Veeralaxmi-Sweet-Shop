@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  ImageOff,
   Minus,
   Plus,
   RefreshCw,
@@ -13,8 +12,10 @@ import {
 import { useCart } from '../context/CartContext';
 import { formatPricePaise, formatWeightGrams } from '../lib/catalogService';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import ProductImagePlaceholder from './ProductImagePlaceholder';
 
 export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProduct }) {
+  const [failedThumbIds, setFailedThumbIds] = React.useState({});
   const {
     items,
     totalItems,
@@ -179,16 +180,17 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                         }}
                         className="w-24 h-20 sm:w-28 sm:h-24 shrink-0 overflow-hidden border border-gold/30 bg-ivory-dark/50 block"
                       >
-                        {item.imageUrl ? (
+                        {item.imageUrl && !failedThumbIds[item.variantId] ? (
                           <img
                             src={item.imageUrl}
                             alt={item.imageAlt}
+                            onError={() =>
+                              setFailedThumbIds((prev) => ({ ...prev, [item.variantId]: true }))
+                            }
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-umber-light">
-                            <ImageOff className="w-5 h-5 text-gold/70" aria-hidden="true" />
-                          </div>
+                          <ProductImagePlaceholder productName={item.productName} size="thumb" />
                         )}
                       </a>
 
