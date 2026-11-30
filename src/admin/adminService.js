@@ -602,17 +602,7 @@ export async function fetchAdminSettingsAndZones() {
   const [settingsRes, zonesRes] = await Promise.all([
     supabase
       .from('store_settings')
-      .select(
-        `
-        id, singleton_key, store_name, tagline,
-        contact_phone, whatsapp_number, contact_email,
-        address_text, opening_hours_text,
-        google_maps_embed_url, google_maps_directions_url,
-        instagram_url, facebook_url,
-        is_accepting_orders, min_order_paise, default_delivery_fee_paise,
-        currency, updated_by, updated_at
-      `
-      )
+      .select('*')
       .eq('singleton_key', true)
       .maybeSingle(),
     supabase
@@ -642,24 +632,37 @@ export async function fetchAdminSettingsAndZones() {
 }
 
 export async function updateStoreSettings(settingsId, payload) {
+  const updateBody = {
+    store_name: payload.store_name.trim(),
+    tagline: payload.tagline.trim(),
+    contact_phone: payload.contact_phone?.trim() || null,
+    whatsapp_number: payload.whatsapp_number?.trim() || null,
+    contact_email: payload.contact_email?.trim() || null,
+    address_text: payload.address_text?.trim() || null,
+    opening_hours_text: payload.opening_hours_text?.trim() || null,
+    google_maps_embed_url: payload.google_maps_embed_url?.trim() || null,
+    google_maps_directions_url: payload.google_maps_directions_url?.trim() || null,
+    instagram_url: payload.instagram_url?.trim() || null,
+    facebook_url: payload.facebook_url?.trim() || null,
+    is_accepting_orders: Boolean(payload.is_accepting_orders),
+    min_order_paise: Number(payload.min_order_paise) || 0,
+    default_delivery_fee_paise: Number(payload.default_delivery_fee_paise) || 0,
+  };
+
+  if (
+    payload.includeRoadDeliveryFields &&
+    Number.isFinite(Number(payload.store_latitude)) &&
+    Number.isFinite(Number(payload.store_longitude)) &&
+    Number.isFinite(Number(payload.max_delivery_distance_km))
+  ) {
+    updateBody.store_latitude = Number(payload.store_latitude);
+    updateBody.store_longitude = Number(payload.store_longitude);
+    updateBody.max_delivery_distance_km = Number(payload.max_delivery_distance_km);
+  }
+
   const { data, error } = await supabase
     .from('store_settings')
-    .update({
-      store_name: payload.store_name.trim(),
-      tagline: payload.tagline.trim(),
-      contact_phone: payload.contact_phone?.trim() || null,
-      whatsapp_number: payload.whatsapp_number?.trim() || null,
-      contact_email: payload.contact_email?.trim() || null,
-      address_text: payload.address_text?.trim() || null,
-      opening_hours_text: payload.opening_hours_text?.trim() || null,
-      google_maps_embed_url: payload.google_maps_embed_url?.trim() || null,
-      google_maps_directions_url: payload.google_maps_directions_url?.trim() || null,
-      instagram_url: payload.instagram_url?.trim() || null,
-      facebook_url: payload.facebook_url?.trim() || null,
-      is_accepting_orders: Boolean(payload.is_accepting_orders),
-      min_order_paise: Number(payload.min_order_paise) || 0,
-      default_delivery_fee_paise: Number(payload.default_delivery_fee_paise) || 0,
-    })
+    .update(updateBody)
     .eq('id', settingsId)
     .select()
     .single();

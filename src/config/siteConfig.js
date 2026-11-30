@@ -6,78 +6,115 @@
 export const WHATSAPP_NUMBER = '+919894616191';
 
 /**
- * Confirmed delivery policy for Veeralakshmi Sweet Stall.
- * Free delivery applies strictly when the eligible product subtotal is
- * ABOVE ₹1,000 (> 100000 paise), calculated before delivery charges.
+ * Confirmed shop origin & road-distance delivery policy for Veeralakshmi Sweet Stall.
+ *
+ * Rules:
+ * - Shop origin: VeeraLakshmi Tea and Sweet Stall (9.5114384, 78.0939178)
+ * - Road distance up to and including 10 km:             ₹20 (2000 paise)
+ * - Road distance above 10 km and up to 30 km:           ₹50 (5000 paise)
+ * - Road distance above 30 km:                           Delivery unavailable
+ * - Product subtotal strictly above ₹1,000 (> 100000p):  FREE DELIVERY (ONLY within 30 km)
  */
+export const SHOP_ORIGIN = {
+  shopName: 'VeeraLakshmi Tea and Sweet Stall',
+  latitude: 9.5114384,
+  longitude: 78.0939178,
+  maxDeliveryDistanceKm: 30,
+};
+
 export const DELIVERY_POLICY = {
+  maxDistanceKm: SHOP_ORIGIN.maxDeliveryDistanceKm,
   freeDeliveryAbovePaise: 100000,
   freeDeliveryThresholdLabel: '₹1,000',
-  freeDeliveryNotice: 'Free delivery on orders above ₹1,000',
+  freeDeliveryNotice: 'Free delivery on orders above ₹1,000 (within 30 km)',
+  unavailableBeyondNotice: 'Delivery unavailable beyond 30 km',
   bands: [
     {
       id: 'within-10-km',
-      name: 'Within 10 km',
+      name: 'Up to 10 km',
+      maxKm: 10,
       feePaise: 2000,
       feeLabel: '₹20',
-      description: 'Local delivery within 10 km of our stall',
+      description: 'Road distance up to and including 10 km',
     },
     {
       id: 'within-30-km',
-      name: 'Within 30 km',
+      name: '10 km – 30 km',
+      maxKm: 30,
       feePaise: 5000,
       feeLabel: '₹50',
-      description: 'Extended local delivery within 30 km',
-    },
-    {
-      id: 'overall-delivery-area',
-      name: 'Overall delivery area',
-      feePaise: 10000,
-      feeLabel: '₹100',
-      description: 'Overall serviceable delivery area',
+      description: 'Road distance above 10 km and up to 30 km',
     },
   ],
 };
 
 /**
- * Computes delivery fee in paise based strictly on eligible product subtotal
- * (before delivery charges) and selected delivery zone / policy band.
+ * Evaluates road-distance delivery eligibility & fee in paise strictly from
+ * verified road distance (meters) and eligible product subtotal (before delivery).
  *
- * Rules:
- * - Store pickup -> ₹0
- * - Eligible product subtotal strictly > free_delivery_threshold_paise (₹1,000) -> ₹0
- * - Otherwise -> selected zone delivery_fee_paise (₹20 / ₹50 / ₹100)
+ * Returns { serviceable, deliveryFeePaise, baseDeliveryFeePaise, freeDeliveryApplied, bandName, reason }.
  */
-export function calculateDeliveryFeePaise({
+export function calculateRoadDeliveryFee({
   fulfillmentType = 'delivery',
+  distanceMeters = null,
   subtotalPaise = 0,
-  selectedZone = null,
-  storeSettings = null,
+  maxDistanceKm = DELIVERY_POLICY.maxDistanceKm,
 }) {
-  if (fulfillmentType === 'pickup') return 0;
+  if (fulfillmentType === 'pickup') {
+    return {
+      serviceable: true,
+      deliveryFeePaise: 0,
+      baseDeliveryFeePaise: 0,
+      freeDeliveryApplied: false,
+      bandName: 'Store Pickup',
+      reason: null,
+    };
+  }
 
+  if (typeof distanceMeters !== 'number' || !Number.isFinite(distanceMeters) || distanceMeters < 0) {
+    return {
+      serviceable: false,
+      deliveryFeePaise: null,
+      baseDeliveryFeePaise: null,
+      freeDeliveryApplied: false,
+      bandName: null,
+      reason: 'Please verify your delivery location to calculate road distance.',
+    };
+  }
+
+  const roundedMeters = Math.round(distanceMeters);
+  const maxMeters = Math.round(Number(maxDistanceKm || 30) * 1000);
   const safeSubtotal =
     typeof subtotalPaise === 'number' && Number.isFinite(subtotalPaise) && subtotalPaise > 0
-      ? subtotalPaise
+      ? Math.round(subtotalPaise)
       : 0;
 
-  if (selectedZone) {
-    const threshold =
-      selectedZone.free_delivery_threshold_paise !== null &&
-      selectedZone.free_delivery_threshold_paise !== undefined
-        ? selectedZone.free_delivery_threshold_paise
-        : null;
-
-    if (threshold !== null && safeSubtotal > threshold) {
-      return 0;
-    }
-    return selectedZone.delivery_fee_paise || 0;
+  // Strictly reject deliveries beyond 30 km EVEN IF subtotal > ₹1,000
+  if (roundedMeters > maxMeters) {
+    const distanceKm = (roundedMeters / 1000).toFixed(1);
+    return {
+      serviceable: false,
+      deliveryFeePaise: null,
+      baseDeliveryFeePaise: null,
+      freeDeliveryApplied: false,
+      bandName: null,
+      reason: `Delivery is unavailable beyond ${maxDistanceKm} km (road distance: ${distanceKm} km). Free delivery on orders above ₹1,000 applies only within ${maxDistanceKm} km.`,
+    };
   }
 
-  if (safeSubtotal > DELIVERY_POLICY.freeDeliveryAbovePaise) {
-    return 0;
-  }
-  return storeSettings?.default_delivery_fee_paise ?? 10000;
+  const baseDeliveryFeePaise = roundedMeters <= 10000 ? 2000 : 5000;
+  const bandName = roundedMeters <= 10000 ? 'Within 10 km' : 'Within 30 km';
+  const freeDeliveryApplied = safeSubtotal > DELIVERY_POLICY.freeDeliveryAbovePaise;
+  const deliveryFeePaise = freeDeliveryApplied ? 0 : baseDeliveryFeePaise;
+
+  return {
+    serviceable: true,
+    deliveryFeePaise,
+    baseDeliveryFeePaise,
+    freeDeliveryApplied,
+    bandName,
+    reason: null,
+  };
 }
 
 /**

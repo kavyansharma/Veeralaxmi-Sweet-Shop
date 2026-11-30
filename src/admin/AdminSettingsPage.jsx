@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatPricePaise } from '../lib/catalogService';
+import { SHOP_ORIGIN } from '../config/siteConfig';
 import { useAdminAuth } from './AdminAuthContext';
 import {
   deleteDeliveryZone,
@@ -37,6 +38,7 @@ export default function AdminSettingsPage() {
   const { canManageCatalog, isOwner } = useAdminAuth();
 
   const [settingsId, setSettingsId] = useState(null);
+  const [hasRoadDeliveryColumns, setHasRoadDeliveryColumns] = useState(false);
   const [settingsForm, setSettingsForm] = useState({
     store_name: '',
     tagline: '',
@@ -52,6 +54,9 @@ export default function AdminSettingsPage() {
     is_accepting_orders: true,
     min_order_rupees: '0',
     default_delivery_fee_rupees: '0',
+    store_latitude: String(SHOP_ORIGIN.latitude),
+    store_longitude: String(SHOP_ORIGIN.longitude),
+    max_delivery_distance_km: String(SHOP_ORIGIN.maxDeliveryDistanceKm),
     currency: 'INR',
   });
 
@@ -72,6 +77,11 @@ export default function AdminSettingsPage() {
       const { settings, zones: loadedZones } = await fetchAdminSettingsAndZones();
       if (settings) {
         setSettingsId(settings.id);
+        const supportsRoadCols =
+          'store_latitude' in settings &&
+          'store_longitude' in settings &&
+          'max_delivery_distance_km' in settings;
+        setHasRoadDeliveryColumns(supportsRoadCols);
         setSettingsForm({
           store_name: settings.store_name || '',
           tagline: settings.tagline || '',
@@ -87,6 +97,19 @@ export default function AdminSettingsPage() {
           is_accepting_orders: settings.is_accepting_orders !== false,
           min_order_rupees: paiseToRupeesInput(settings.min_order_paise),
           default_delivery_fee_rupees: paiseToRupeesInput(settings.default_delivery_fee_paise),
+          store_latitude:
+            settings.store_latitude !== null && settings.store_latitude !== undefined
+              ? String(settings.store_latitude)
+              : String(SHOP_ORIGIN.latitude),
+          store_longitude:
+            settings.store_longitude !== null && settings.store_longitude !== undefined
+              ? String(settings.store_longitude)
+              : String(SHOP_ORIGIN.longitude),
+          max_delivery_distance_km:
+            settings.max_delivery_distance_km !== null &&
+            settings.max_delivery_distance_km !== undefined
+              ? String(settings.max_delivery_distance_km)
+              : String(SHOP_ORIGIN.maxDeliveryDistanceKm),
           currency: settings.currency || 'INR',
         });
       }
@@ -119,12 +142,31 @@ export default function AdminSettingsPage() {
       return setError('Default delivery charge must be 0 or greater.');
     }
 
+    const storeLat = Number(settingsForm.store_latitude);
+    const storeLng = Number(settingsForm.store_longitude);
+    const maxDistanceKm = Number(settingsForm.max_delivery_distance_km);
+    if (hasRoadDeliveryColumns) {
+      if (!Number.isFinite(storeLat) || storeLat < -90 || storeLat > 90) {
+        return setError('Shop origin latitude must be between -90 and 90.');
+      }
+      if (!Number.isFinite(storeLng) || storeLng < -180 || storeLng > 180) {
+        return setError('Shop origin longitude must be between -180 and 180.');
+      }
+      if (!Number.isFinite(maxDistanceKm) || maxDistanceKm <= 0 || maxDistanceKm > 200) {
+        return setError('Maximum delivery distance must be between 1 and 200 km.');
+      }
+    }
+
     setSavingSettings(true);
     try {
       await updateStoreSettings(settingsId, {
         ...settingsForm,
         min_order_paise: minOrderPaise,
         default_delivery_fee_paise: defaultFeePaise,
+        store_latitude: storeLat,
+        store_longitude: storeLng,
+        max_delivery_distance_km: maxDistanceKm,
+        includeRoadDeliveryFields: hasRoadDeliveryColumns,
       });
       setFeedback('Store settings saved to Supabase.');
       await loadAll();
@@ -487,6 +529,62 @@ export default function AdminSettingsPage() {
               }
               className="w-full px-3.5 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] disabled:opacity-60"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-umber-dark font-semibold mb-1">
+              Shop Origin Latitude
+            </label>
+            <input
+              type="number"
+              step="any"
+              disabled={!canManageCatalog || !hasRoadDeliveryColumns}
+              value={settingsForm.store_latitude}
+              onChange={(e) =>
+                setSettingsForm((prev) => ({ ...prev, store_latitude: e.target.value }))
+              }
+              className="w-full px-3.5 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] disabled:opacity-60"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-umber-dark font-semibold mb-1">
+              Shop Origin Longitude
+            </label>
+            <input
+              type="number"
+              step="any"
+              disabled={!canManageCatalog || !hasRoadDeliveryColumns}
+              value={settingsForm.store_longitude}
+              onChange={(e) =>
+                setSettingsForm((prev) => ({ ...prev, store_longitude: e.target.value }))
+              }
+              className="w-full px-3.5 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] disabled:opacity-60"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs uppercase tracking-wider text-umber-dark font-semibold mb-1">
+              Maximum Road Delivery Distance (km)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={200}
+              step={0.5}
+              disabled={!canManageCatalog || !hasRoadDeliveryColumns}
+              value={settingsForm.max_delivery_distance_km}
+              onChange={(e) =>
+                setSettingsForm((prev) => ({
+                  ...prev,
+                  max_delivery_distance_km: e.target.value,
+                }))
+              }
+              className="w-full px-3.5 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] disabled:opacity-60"
+            />
+            <p className="mt-1 text-[11px] text-umber-light">
+              Active policy: ≤ 10 km ₹20 · 10–30 km ₹50 · &gt; {settingsForm.max_delivery_distance_km || 30} km Delivery unavailable · Free delivery strictly above ₹1,000 within {settingsForm.max_delivery_distance_km || 30} km.
+            </p>
           </div>
 
           <div>

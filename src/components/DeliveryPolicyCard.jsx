@@ -1,20 +1,20 @@
 import React from 'react';
-import { Gift, Truck } from 'lucide-react';
+import { Gift, MapPinOff, Truck } from 'lucide-react';
 import { DELIVERY_POLICY, getFreeDeliveryStatus } from '../config/siteConfig';
 import { formatPricePaise } from '../lib/catalogService';
 
 /**
- * Displays Veeralakshmi Sweet Stall's confirmed distance-band delivery charges
- * and free-delivery threshold consistently across the storefront.
- *
- * Variants:
- * - "section": Full editorial Delivery Information card for the home page (#contact)
- * - "compact": Clean summary card for Product Details, Cart, and Checkout pages
+ * Displays Veeralakshmi Sweet Stall's confirmed road-distance delivery policy:
+ * - Up to 10 km: ₹20
+ * - 10 km – 30 km: ₹50
+ * - Above 30 km: Delivery unavailable
+ * - Orders above ₹1,000: FREE DELIVERY (within 30 km service area only)
  */
 export default function DeliveryPolicyCard({
   variant = 'compact',
   subtotalPaise = null,
   thresholdPaise = DELIVERY_POLICY.freeDeliveryAbovePaise,
+  maxDistanceKm = DELIVERY_POLICY.maxDistanceKm,
   className = '',
 }) {
   const hasSubtotal = typeof subtotalPaise === 'number' && Number.isFinite(subtotalPaise);
@@ -34,7 +34,7 @@ export default function DeliveryPolicyCard({
             </div>
             <div>
               <p className="text-[11px] uppercase tracking-[0.22em] text-gold-dark font-semibold">
-                Delivery Information
+                Road-Distance Delivery Policy
               </p>
               <h3 className="font-display text-xl sm:text-2xl font-semibold text-burgundy">
                 Delivery Charges
@@ -44,7 +44,9 @@ export default function DeliveryPolicyCard({
 
           <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-maroon text-ivory border border-gold/55 text-xs sm:text-sm font-medium rounded-[2px] w-fit">
             <Gift className="w-4 h-4 text-gold-pale shrink-0" aria-hidden="true" />
-            <span>Free delivery on orders above {thresholdText}</span>
+            <span>
+              Free delivery on orders above {thresholdText} (within {maxDistanceKm} km)
+            </span>
           </div>
         </div>
 
@@ -65,12 +67,29 @@ export default function DeliveryPolicyCard({
               </p>
             </div>
           ))}
+
+          <div className="p-4 bg-ivory-dark/45 border border-gold/30 flex items-center justify-between sm:flex-col sm:items-start gap-2">
+            <div>
+              <p className="font-display text-base sm:text-lg font-semibold text-burgundy">
+                Above {maxDistanceKm} km
+              </p>
+              <p className="text-xs text-umber mt-0.5">
+                Outside our {maxDistanceKm} km road delivery radius
+              </p>
+            </div>
+            <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-maroon uppercase tracking-wide shrink-0">
+              <MapPinOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Delivery Unavailable</span>
+            </p>
+          </div>
         </div>
 
         <p className="mt-4 text-xs text-umber-light leading-relaxed">
-          Free delivery applies automatically when your eligible product subtotal is above{' '}
-          <strong className="text-burgundy">{thresholdText}</strong> (calculated before delivery
-          charges). Store pickup from Veeralakshmi Sweet Stall is always free.
+          Charges are calculated from the actual road driving distance from Veeralakshmi Sweet Stall
+          at checkout. Free delivery applies automatically when your eligible product subtotal is
+          above <strong className="text-burgundy">{thresholdText}</strong> (before delivery charges)
+          and your delivery address is within{' '}
+          <strong className="text-burgundy">{maxDistanceKm} km</strong>. Store pickup is always free.
         </p>
       </div>
     );
@@ -79,15 +98,15 @@ export default function DeliveryPolicyCard({
   return (
     <div
       className={`p-4 bg-ivory-light border border-gold/35 text-xs sm:text-sm ${className}`}
-      aria-label="Delivery charges information"
+      aria-label="Road-distance delivery charges"
     >
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-gold/25">
         <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] text-gold-dark font-semibold">
           <Truck className="w-3.5 h-3.5 text-maroon" aria-hidden="true" />
-          Delivery Charges
+          Delivery Charges (Road Distance)
         </span>
         <span className="text-[11px] font-semibold text-maroon">
-          Free above {thresholdText}
+          Up to {maxDistanceKm} km
         </span>
       </div>
 
@@ -98,9 +117,15 @@ export default function DeliveryPolicyCard({
             <dd className="font-semibold text-burgundy">{band.feeLabel}</dd>
           </div>
         ))}
+        <div className="flex items-center justify-between gap-3 text-umber">
+          <dt>Above {maxDistanceKm} km</dt>
+          <dd className="font-medium text-maroon">Delivery unavailable</dd>
+        </div>
         <div className="pt-1.5 border-t border-gold/20 flex items-center justify-between gap-3">
-          <dt className="font-medium text-burgundy">Orders above {thresholdText}</dt>
-          <dd className="font-semibold text-maroon uppercase tracking-wide text-[11px]">
+          <dt className="font-medium text-burgundy">
+            Orders above {thresholdText} (within {maxDistanceKm} km)
+          </dt>
+          <dd className="font-semibold text-maroon uppercase tracking-wide text-[11px] shrink-0">
             Free Delivery
           </dd>
         </div>
@@ -118,18 +143,22 @@ export default function DeliveryPolicyCard({
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Gift className="w-3.5 h-3.5 text-gold-pale shrink-0" aria-hidden="true" />
               <span>
-                You qualify for <strong>FREE DELIVERY</strong> (product subtotal above{' '}
-                {thresholdText}).
+                You qualify for <strong>FREE DELIVERY</strong> on addresses within {maxDistanceKm}{' '}
+                km (product subtotal above {thresholdText}).
               </span>
             </span>
           ) : freeStatus.isExactlyAtThreshold ? (
             <span>
-              <strong className="text-burgundy">Free delivery on orders above {thresholdText}:</strong>{' '}
+              <strong className="text-burgundy">
+                Free delivery on orders above {thresholdText} (within {maxDistanceKm} km):
+              </strong>{' '}
               Add one more item so your subtotal exceeds {thresholdText} to unlock free delivery.
             </span>
           ) : (
             <span>
-              <strong className="text-burgundy">Free delivery on orders above {thresholdText}:</strong>{' '}
+              <strong className="text-burgundy">
+                Free delivery on orders above {thresholdText} (within {maxDistanceKm} km):
+              </strong>{' '}
               Add more than {formatPricePaise(freeStatus.gapToThresholdPaise)} in sweets (before
               delivery charges) to unlock free delivery.
             </span>
@@ -139,4 +168,3 @@ export default function DeliveryPolicyCard({
     </div>
   );
 }
-

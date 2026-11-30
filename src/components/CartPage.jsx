@@ -319,9 +319,9 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                     <dt>Delivery Charges</dt>
                     <dd className="text-right">
                       {freeDelivery.qualifies ? (
-                        <span className="font-semibold text-maroon">FREE</span>
+                        <span className="font-semibold text-maroon">FREE (within 30 km)</span>
                       ) : (
-                        <span className="text-xs text-umber-light">₹20 – ₹100 at checkout</span>
+                        <span className="text-xs text-umber-light">₹20 – ₹50 (by road distance)</span>
                       )}
                     </dd>
                   </div>
@@ -342,8 +342,8 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                 />
 
                 <p className="mt-3 text-[11px] text-umber-light leading-relaxed">
-                  Exact delivery charge is selected by distance band and verified on our server at
-                  checkout.
+                  Actual road driving distance (up to 30 km) and delivery fee are verified on our
+                  server at checkout.
                 </p>
 
                 <div className="mt-6 space-y-3">

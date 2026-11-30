@@ -226,7 +226,16 @@ export default function OrderConfirmationPage({ order, onNavigateHome }) {
                 </dd>
               </div>
               <div className="flex items-center justify-between text-umber-dark">
-                <dt>{isPickup ? 'Store Pickup' : 'Delivery Charges'}</dt>
+                <dt>
+                  {isPickup ? 'Store Pickup' : 'Delivery Charges'}
+                  {!isPickup &&
+                    order.delivery_distance_km !== null &&
+                    order.delivery_distance_km !== undefined && (
+                      <span className="ml-1.5 text-xs text-umber-light">
+                        ({Number(order.delivery_distance_km).toFixed(1)} km road distance)
+                      </span>
+                    )}
+                </dt>
                 <dd className="font-medium text-burgundy">
                   {order.delivery_fee_paise === 0
                     ? 'Free'

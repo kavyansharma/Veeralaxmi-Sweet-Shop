@@ -15,8 +15,8 @@ export function generateIdempotencyKey() {
 }
 
 /**
- * Fetches active delivery zones and singleton store settings from Supabase
- * for checkout fulfillment, minimum order, and delivery fee estimation.
+ * Fetches active delivery zones and singleton store settings (including
+ * configurable shop coordinates and maximum delivery distance) from Supabase.
  */
 export async function fetchCheckoutConfig() {
   const [zonesRes, settingsRes] = await Promise.all([
@@ -30,9 +30,7 @@ export async function fetchCheckoutConfig() {
       .order('name', { ascending: true }),
     supabase
       .from('store_settings')
-      .select(
-        'store_name, address_text, opening_hours_text, contact_phone, whatsapp_number, is_accepting_orders, min_order_paise, default_delivery_fee_paise'
-      )
+      .select('*')
       .eq('singleton_key', true)
       .maybeSingle(),
   ]);
@@ -52,17 +50,86 @@ export async function fetchCheckoutConfig() {
 }
 
 /**
+ * Requests a server-verified road-distance delivery quote from /api/delivery-quote.
+ * The server calculates actual road driving distance from the configured shop
+ * coordinates and persists a tamper-proof quote in public.delivery_quotes.
+ */
+export async function requestRoadDeliveryQuote({
+  latitude,
+  longitude,
+  addressLabel = '',
+  subtotalPaise = 0,
+}) {
+  const res = await fetch('/api/delivery-quote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      latitude,
+      longitude,
+      addressLabel,
+      subtotalPaise,
+    }),
+  });
+
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!res.ok) {
+    const err = new Error(
+      payload?.error || `Unable to calculate road delivery distance (HTTP ${res.status}).`
+    );
+    err.status = res.status;
+    err.payload = payload;
+    throw err;
+  }
+
+  return payload;
+}
+
+/**
+ * Geocodes a typed customer delivery address (or reverse-geocodes map pin
+ * coordinates) through the server-side /api/geocode endpoint.
+ */
+export async function geocodeDeliveryLocation(params) {
+  const res = await fetch('/api/geocode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      payload?.error || 'Could not locate that address. Please click directly on the map.'
+    );
+  }
+
+  return payload;
+}
+
+/**
  * Places a customer order through the server-authoritative PostgreSQL RPC
  * `public.place_customer_order(...)`.
  *
- * Only variant UUIDs, quantities, fulfillment selection, and customer contact/delivery
- * details are sent — all prices, delivery fees, and totals are calculated and verified
- * strictly on the database side.
+ * For delivery orders, passes `p_delivery_quote_id` (created exclusively by the
+ * server-side routing endpoint) so PostgreSQL computes and verifies all prices,
+ * road distance eligibility (<= 30 km), and delivery charges strictly server-side.
  */
 export async function placeCustomerOrder({
   idempotencyKey,
   fulfillmentType,
   deliveryZoneId,
+  deliveryQuoteId,
   customerName,
   customerPhone,
   customerEmail,
@@ -86,10 +153,11 @@ export async function placeCustomerOrder({
     quantity: Math.floor(Number(item.quantity)),
   }));
 
-  const { data, error } = await supabase.rpc('place_customer_order', {
+  const rpcParams = {
     p_idempotency_key: idempotencyKey,
     p_fulfillment_type: fulfillmentType,
     p_delivery_zone_id: fulfillmentType === 'delivery' ? deliveryZoneId || null : null,
+    p_delivery_quote_id: fulfillmentType === 'delivery' ? deliveryQuoteId || null : null,
     p_customer_name: customerName.trim(),
     p_customer_phone: customerPhone.trim(),
     p_customer_email: customerEmail?.trim() || null,
@@ -107,7 +175,9 @@ export async function placeCustomerOrder({
     p_special_instructions: specialInstructions?.trim() || null,
     p_payment_method_preference: paymentMethodPreference,
     p_items: sanitizedItems,
-  });
+  };
+
+  const { data, error } = await supabase.rpc('place_customer_order', rpcParams);
 
   if (error) {
     throw new Error(error.message || 'Unable to place your order right now. Please try again.');
@@ -119,4 +189,3 @@ export async function placeCustomerOrder({
 
   return data;
 }
-

@@ -14,7 +14,8 @@ import {
 import { useCart } from '../context/CartContext';
 import {
   DELIVERY_POLICY,
-  calculateDeliveryFeePaise,
+  SHOP_ORIGIN,
+  calculateRoadDeliveryFee,
   getFreeDeliveryStatus,
   siteConfig,
 } from '../config/siteConfig';
@@ -23,9 +24,11 @@ import {
   fetchCheckoutConfig,
   generateIdempotencyKey,
   placeCustomerOrder,
+  requestRoadDeliveryQuote,
 } from '../lib/checkoutService';
 import { CornerFlourish, SectionDivider } from './Ornament';
 import DeliveryPolicyCard from './DeliveryPolicyCard';
+import DeliveryLocationPicker from './DeliveryLocationPicker';
 
 const OCCASION_OPTIONS = [
   { value: '', label: 'Select an occasion (optional)' },
@@ -62,7 +65,12 @@ export default function CheckoutPage({
   const [configRetry, setConfigRetry] = useState(0);
 
   const [fulfillmentType, setFulfillmentType] = useState('delivery');
-  const [selectedZoneId, setSelectedZoneId] = useState('');
+  const [selectedCoords, setSelectedCoords] = useState(null);
+  const [deliveryQuote, setDeliveryQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+  const [quoteRetry, setQuoteRetry] = useState(0);
+  const quoteRequestSeqRef = useRef(0);
 
   const [form, setForm] = useState({
     customerName: '',
@@ -99,7 +107,7 @@ export default function CheckoutPage({
 
   useEffect(() => {
     idempotencyKeyRef.current = generateIdempotencyKey();
-  }, [cartSignature, fulfillmentType, selectedZoneId]);
+  }, [cartSignature, fulfillmentType, deliveryQuote?.quoteId]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -115,19 +123,12 @@ export default function CheckoutPage({
         if (!active) return;
         setDeliveryZones(data.deliveryZones);
         setStoreSettings(data.storeSettings);
-        if (data.deliveryZones.length > 0) {
-          setSelectedZoneId((prev) =>
-            data.deliveryZones.some((z) => z.id === prev) ? prev : data.deliveryZones[0].id
-          );
-        } else {
-          setSelectedZoneId('');
-        }
         setConfigLoading(false);
       })
       .catch((err) => {
         if (!active) return;
         setConfigError(
-          err?.message || 'Unable to load delivery zones and store settings right now.'
+          err?.message || 'Unable to load store settings right now.'
         );
         setConfigLoading(false);
       });
@@ -137,61 +138,146 @@ export default function CheckoutPage({
     };
   }, [configRetry]);
 
-  // Auto-select matching delivery zone when customer enters a valid 6-digit PIN code
+  const shopOrigin = useMemo(() => {
+    const lat = Number(storeSettings?.store_latitude);
+    const lng = Number(storeSettings?.store_longitude);
+    const maxKm = Number(storeSettings?.max_delivery_distance_km);
+    return {
+      shopName: storeSettings?.store_name || SHOP_ORIGIN.shopName,
+      latitude: Number.isFinite(lat) ? lat : SHOP_ORIGIN.latitude,
+      longitude: Number.isFinite(lng) ? lng : SHOP_ORIGIN.longitude,
+      maxDeliveryDistanceKm:
+        Number.isFinite(maxKm) && maxKm > 0 ? maxKm : SHOP_ORIGIN.maxDeliveryDistanceKm,
+    };
+  }, [storeSettings]);
+
+  const addressSearchQuery = useMemo(() => {
+    return [
+      form.deliveryAddressLine1,
+      form.deliveryLandmark,
+      form.deliveryCity,
+      form.deliveryPostalCode,
+      form.deliveryState,
+    ]
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join(', ');
+  }, [
+    form.deliveryAddressLine1,
+    form.deliveryLandmark,
+    form.deliveryCity,
+    form.deliveryPostalCode,
+    form.deliveryState,
+  ]);
+
+  // Fetch authoritative server-side road-distance quote whenever customer coordinates change
   useEffect(() => {
-    const pin = form.deliveryPostalCode.trim();
-    if (fulfillmentType !== 'delivery' || !/^\d{6}$/.test(pin) || deliveryZones.length === 0) {
+    if (fulfillmentType !== 'delivery' || !selectedCoords) {
       return;
     }
-    const matching = deliveryZones.find(
-      (z) => Array.isArray(z.postal_codes) && z.postal_codes.includes(pin)
-    );
-    if (matching) {
-      setSelectedZoneId(matching.id);
-    }
-  }, [form.deliveryPostalCode, fulfillmentType, deliveryZones]);
 
-  const selectedZone = useMemo(
-    () => deliveryZones.find((z) => z.id === selectedZoneId) || null,
-    [deliveryZones, selectedZoneId]
-  );
+    const requestSeq = ++quoteRequestSeqRef.current;
+    setQuoteLoading(true);
+    setQuoteError('');
+
+    requestRoadDeliveryQuote({
+      latitude: selectedCoords.latitude,
+      longitude: selectedCoords.longitude,
+      addressLabel: selectedCoords.addressLabel || addressSearchQuery,
+      subtotalPaise,
+    })
+      .then((quoteData) => {
+        if (quoteRequestSeqRef.current !== requestSeq) return;
+        setDeliveryQuote(quoteData);
+        setQuoteLoading(false);
+      })
+      .catch((err) => {
+        if (quoteRequestSeqRef.current !== requestSeq) return;
+        setDeliveryQuote(null);
+        setQuoteError(
+          err?.message ||
+            'Unable to verify road driving distance right now. Please try again.'
+        );
+        setQuoteLoading(false);
+      });
+  }, [
+    fulfillmentType,
+    selectedCoords?.latitude,
+    selectedCoords?.longitude,
+    quoteRetry,
+  ]);
 
   const isAcceptingOrders = storeSettings ? storeSettings.is_accepting_orders !== false : true;
 
+  const matchedZone = useMemo(() => {
+    if (!deliveryQuote?.serviceable || deliveryZones.length === 0) return null;
+    if (deliveryQuote.deliveryZoneId) {
+      const byId = deliveryZones.find((z) => z.id === deliveryQuote.deliveryZoneId);
+      if (byId) return byId;
+    }
+    return deliveryZones.find((z) => z.name === deliveryQuote.bandName) || null;
+  }, [deliveryQuote, deliveryZones]);
+
   const effectiveMinOrderPaise = useMemo(() => {
     const storeMin = storeSettings?.min_order_paise || 0;
-    const zoneMin = fulfillmentType === 'delivery' ? selectedZone?.min_order_paise || 0 : 0;
+    const zoneMin = fulfillmentType === 'delivery' ? matchedZone?.min_order_paise || 0 : 0;
     return Math.max(storeMin, zoneMin);
-  }, [storeSettings, selectedZone, fulfillmentType]);
+  }, [storeSettings, matchedZone, fulfillmentType]);
 
-  const activeFreeDeliveryThresholdPaise = useMemo(() => {
-    if (
-      selectedZone &&
-      selectedZone.free_delivery_threshold_paise !== null &&
-      selectedZone.free_delivery_threshold_paise !== undefined
-    ) {
-      return selectedZone.free_delivery_threshold_paise;
+  const activeFreeDeliveryThresholdPaise = DELIVERY_POLICY.freeDeliveryAbovePaise;
+
+  const roadEvaluation = useMemo(() => {
+    if (fulfillmentType === 'pickup') {
+      return calculateRoadDeliveryFee({ fulfillmentType: 'pickup', subtotalPaise });
     }
-    return DELIVERY_POLICY.freeDeliveryAbovePaise;
-  }, [selectedZone]);
+    if (!deliveryQuote || typeof deliveryQuote.distanceMeters !== 'number') {
+      return {
+        serviceable: false,
+        deliveryFeePaise: null,
+        baseDeliveryFeePaise: null,
+        freeDeliveryApplied: false,
+        bandName: null,
+        reason: null,
+      };
+    }
+    return calculateRoadDeliveryFee({
+      fulfillmentType: 'delivery',
+      distanceMeters: deliveryQuote.distanceMeters,
+      subtotalPaise,
+      maxDistanceKm: deliveryQuote.maxDistanceKm || shopOrigin.maxDeliveryDistanceKm,
+    });
+  }, [fulfillmentType, deliveryQuote, subtotalPaise, shopOrigin.maxDeliveryDistanceKm]);
 
-  const estimatedDeliveryFeePaise = useMemo(
-    () =>
-      calculateDeliveryFeePaise({
-        fulfillmentType,
-        subtotalPaise,
-        selectedZone,
-        storeSettings,
-      }),
-    [fulfillmentType, selectedZone, subtotalPaise, storeSettings]
-  );
+  const estimatedDeliveryFeePaise =
+    fulfillmentType === 'pickup'
+      ? 0
+      : roadEvaluation.serviceable
+        ? roadEvaluation.deliveryFeePaise
+        : null;
+
+  const isDeliveryVerified =
+    fulfillmentType === 'pickup' ||
+    Boolean(
+      deliveryQuote &&
+        deliveryQuote.verified &&
+        deliveryQuote.serviceable &&
+        deliveryQuote.quoteId &&
+        roadEvaluation.serviceable &&
+        !quoteLoading &&
+        !quoteError
+    );
+
+  const isDeliveryOutOfRange =
+    fulfillmentType === 'delivery' &&
+    Boolean(deliveryQuote && (!deliveryQuote.serviceable || !roadEvaluation.serviceable));
 
   const freeDeliveryStatus = useMemo(
     () => getFreeDeliveryStatus(subtotalPaise, activeFreeDeliveryThresholdPaise),
     [subtotalPaise, activeFreeDeliveryThresholdPaise]
   );
 
-  const estimatedTotalPaise = subtotalPaise + estimatedDeliveryFeePaise;
+  const estimatedTotalPaise =
+    estimatedDeliveryFeePaise !== null ? subtotalPaise + estimatedDeliveryFeePaise : subtotalPaise;
   const belowMinOrder = effectiveMinOrderPaise > 0 && subtotalPaise < effectiveMinOrderPaise;
 
   const provisionalPayment =
@@ -214,7 +300,7 @@ export default function CheckoutPage({
   };
 
   const FIELD_INPUT_IDS = {
-    deliveryZone: 'checkout-delivery-zone',
+    deliveryLocation: 'checkout-delivery-location',
     customerName: 'checkout-name',
     customerPhone: 'checkout-phone',
     customerEmail: 'checkout-email',
@@ -230,8 +316,16 @@ export default function CheckoutPage({
     const phoneDigits = form.customerPhone.replace(/\D/g, '');
     const email = form.customerEmail.trim();
 
-    if (fulfillmentType === 'delivery' && deliveryZones.length > 0 && !selectedZone) {
-      errors.deliveryZone = 'Please select a delivery zone.';
+    if (fulfillmentType === 'delivery') {
+      if (isDeliveryOutOfRange) {
+        errors.deliveryLocation =
+          deliveryQuote?.reason ||
+          `Delivery is unavailable beyond ${shopOrigin.maxDeliveryDistanceKm} km. Please select Store Pickup or a closer address.`;
+      } else if (!isDeliveryVerified) {
+        errors.deliveryLocation =
+          quoteError ||
+          'Please select your delivery location on the map (or locate your typed address) to verify road distance before placing your order.';
+      }
     }
     if (name.length < 2) {
       errors.customerName = 'Please enter your full name.';
@@ -251,14 +345,8 @@ export default function CheckoutPage({
         errors.deliveryCity = 'Please enter your city or town.';
       }
       const pin = form.deliveryPostalCode.trim();
-      const zoneRequiresPin =
-        selectedZone && Array.isArray(selectedZone.postal_codes) && selectedZone.postal_codes.length > 0;
-      if (zoneRequiresPin && !/^\d{6}$/.test(pin)) {
-        errors.deliveryPostalCode = 'Please enter a valid 6-digit PIN code for the selected zone.';
-      } else if (pin && !/^\d{6}$/.test(pin)) {
+      if (pin && !/^\d{6}$/.test(pin)) {
         errors.deliveryPostalCode = 'PIN code must be 6 digits.';
-      } else if (zoneRequiresPin && !selectedZone.postal_codes.includes(pin)) {
-        errors.deliveryPostalCode = `PIN code ${pin} is not in ${selectedZone.name}.`;
       }
     }
 
@@ -367,7 +455,12 @@ export default function CheckoutPage({
       const serverConfirmation = await placeCustomerOrder({
         idempotencyKey: idempotencyKeyRef.current,
         fulfillmentType,
-        deliveryZoneId: fulfillmentType === 'delivery' ? selectedZone?.id || null : null,
+        deliveryZoneId:
+          fulfillmentType === 'delivery'
+            ? deliveryQuote?.deliveryZoneId || matchedZone?.id || null
+            : null,
+        deliveryQuoteId:
+          fulfillmentType === 'delivery' ? deliveryQuote?.quoteId || null : null,
         customerName: form.customerName,
         customerPhone: form.customerPhone,
         customerEmail: form.customerEmail,
@@ -631,90 +724,54 @@ export default function CheckoutPage({
                     </button>
                   </div>
 
-                  {/* Delivery Zone Selector when Delivery is chosen */}
+                  {/* Road-Distance Location Picker when Delivery is chosen */}
                   {fulfillmentType === 'delivery' && (
-                    <div className="mt-5 pt-5 border-t border-gold/20">
-                      {configLoading ? (
-                        <p className="text-xs text-umber-light flex items-center gap-2">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          Loading available delivery zones…
-                        </p>
-                      ) : deliveryZones.length > 0 ? (
-                        <div>
-                          <label
-                            htmlFor="checkout-delivery-zone"
-                            className="block text-xs uppercase tracking-[0.18em] text-umber-dark font-semibold mb-2"
-                          >
-                            Delivery Zone *
-                          </label>
-                          <select
-                            id="checkout-delivery-zone"
-                            value={selectedZoneId}
-                            onChange={(e) => setSelectedZoneId(e.target.value)}
-                            className="w-full px-4 py-3 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
-                          >
-                            {deliveryZones.map((zone) => {
-                              const feeText =
-                                zone.delivery_fee_paise === 0
-                                  ? 'Free Delivery'
-                                  : `${formatPricePaise(zone.delivery_fee_paise)} delivery`;
-                              return (
-                                <option key={zone.id} value={zone.id}>
-                                  {zone.name} — {feeText}
-                                  {zone.estimated_delivery_text
-                                    ? ` (${zone.estimated_delivery_text})`
-                                    : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
-                          {fieldErrors.deliveryZone && (
-                            <p className="mt-1.5 text-xs text-maroon">{fieldErrors.deliveryZone}</p>
-                          )}
+                    <>
+                      <DeliveryLocationPicker
+                        shopOrigin={shopOrigin}
+                        addressQuery={addressSearchQuery}
+                        selectedCoords={selectedCoords}
+                        onSelectCoords={(coords) => {
+                          setSelectedCoords(coords);
+                          setSubmitError('');
+                          if (fieldErrors.deliveryLocation) {
+                            setFieldErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.deliveryLocation;
+                              return next;
+                            });
+                          }
+                        }}
+                        onAddressDetected={(rev) => {
+                          setForm((prev) => ({
+                            ...prev,
+                            deliveryCity: prev.deliveryCity || rev.city || '',
+                            deliveryPostalCode: prev.deliveryPostalCode || rev.postalCode || '',
+                          }));
+                        }}
+                        quote={deliveryQuote}
+                        quoteLoading={quoteLoading}
+                        quoteError={quoteError}
+                        onRetryQuote={() => setQuoteRetry((r) => r + 1)}
+                        onSwitchToPickup={() => {
+                          setFulfillmentType('pickup');
+                          setSubmitError('');
+                        }}
+                        subtotalPaise={subtotalPaise}
+                      />
 
-                          {selectedZone && (
-                            <div className="mt-3 p-3 bg-ivory-light border border-gold/25 text-xs text-umber space-y-1">
-                              {selectedZone.estimated_delivery_text && (
-                                <p>
-                                  <strong className="text-burgundy">Estimated Delivery:</strong>{' '}
-                                  {selectedZone.estimated_delivery_text}
-                                </p>
-                              )}
-                              {selectedZone.free_delivery_threshold_paise !== null && (
-                                <p>
-                                  <strong className="text-burgundy">Free Delivery:</strong> Free
-                                  delivery on orders above{' '}
-                                  {formatPricePaise(selectedZone.free_delivery_threshold_paise)}{' '}
-                                  (based on product subtotal).
-                                </p>
-                              )}
-                              {Array.isArray(selectedZone.postal_codes) &&
-                                selectedZone.postal_codes.length > 0 && (
-                                  <p>
-                                    <strong className="text-burgundy">Serviceable PIN Codes:</strong>{' '}
-                                    {selectedZone.postal_codes.join(', ')}
-                                  </p>
-                                )}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-umber bg-ivory-light border border-gold/25 p-3">
-                          Standard store delivery applies
-                          {estimatedDeliveryFeePaise > 0
-                            ? ` (${formatPricePaise(estimatedDeliveryFeePaise)})`
-                            : ' (Free)'}
-                          . Our team will confirm delivery timing by phone.
-                        </p>
+                      {fieldErrors.deliveryLocation && (
+                        <p className="mt-2 text-xs text-maroon">{fieldErrors.deliveryLocation}</p>
                       )}
 
                       <DeliveryPolicyCard
                         variant="compact"
                         subtotalPaise={subtotalPaise}
                         thresholdPaise={activeFreeDeliveryThresholdPaise}
+                        maxDistanceKm={shopOrigin.maxDeliveryDistanceKm}
                         className="mt-4"
                       />
-                    </div>
+                    </>
                   )}
 
                   {/* Pickup Info when Pickup is chosen */}
@@ -897,8 +954,7 @@ export default function CheckoutPage({
                             htmlFor="checkout-postal"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            PIN Code
-                            {selectedZone?.postal_codes?.length > 0 ? ' *' : ' (Optional)'}
+                            PIN Code (Optional)
                           </label>
                           <input
                             id="checkout-postal"
@@ -1050,17 +1106,32 @@ export default function CheckoutPage({
                         <span>
                           {fulfillmentType === 'pickup' ? 'Store Pickup' : 'Delivery Charges'}
                         </span>
-                        {fulfillmentType === 'delivery' && selectedZone && (
-                          <span className="block text-[11px] text-umber-light">
-                            {selectedZone.name}
-                          </span>
-                        )}
+                        {fulfillmentType === 'delivery' &&
+                          deliveryQuote &&
+                          typeof deliveryQuote.distanceKm === 'number' && (
+                            <span className="block text-[11px] text-umber-light">
+                              Road distance: {Number(deliveryQuote.distanceKm).toFixed(1)} km
+                              {roadEvaluation.serviceable && roadEvaluation.bandName
+                                ? ` · ${roadEvaluation.bandName}`
+                                : ''}
+                            </span>
+                          )}
                       </dt>
                       <dd className="text-right font-medium text-burgundy">
-                        {estimatedDeliveryFeePaise === 0 ? (
+                        {fulfillmentType === 'pickup' ? (
+                          <span className="text-maroon font-semibold">FREE</span>
+                        ) : quoteLoading ? (
+                          <span className="text-xs text-umber-light">Calculating…</span>
+                        ) : isDeliveryOutOfRange ? (
+                          <span className="text-xs font-semibold text-maroon">
+                            Unavailable (&gt; {shopOrigin.maxDeliveryDistanceKm} km)
+                          </span>
+                        ) : !isDeliveryVerified ? (
+                          <span className="text-xs text-umber-light">Select location on map</span>
+                        ) : estimatedDeliveryFeePaise === 0 ? (
                           <span className="text-maroon font-semibold">
                             FREE
-                            {fulfillmentType === 'delivery' && freeDeliveryStatus.qualifies && (
+                            {freeDeliveryStatus.qualifies && (
                               <span className="block text-[10px] font-normal text-umber-light">
                                 Order above{' '}
                                 {formatPricePaise(activeFreeDeliveryThresholdPaise) || '₹1,000'}
@@ -1141,7 +1212,9 @@ export default function CheckoutPage({
                       hasUnavailableItems ||
                       hasUnverifiedItems ||
                       !isAcceptingOrders ||
-                      belowMinOrder
+                      belowMinOrder ||
+                      quoteLoading ||
+                      !isDeliveryVerified
                     }
                     className={`${
                       hasProvisionalTestItems ? 'mt-3' : 'mt-6'
@@ -1159,6 +1232,15 @@ export default function CheckoutPage({
                         <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />
                         <span>Verifying Store &amp; Prices…</span>
                       </>
+                    ) : quoteLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-gold-pale" aria-hidden="true" />
+                        <span>Calculating Road Distance…</span>
+                      </>
+                    ) : isDeliveryOutOfRange ? (
+                      <span>Delivery Unavailable Beyond {shopOrigin.maxDeliveryDistanceKm} km</span>
+                    ) : !isDeliveryVerified ? (
+                      <span>Verify Delivery Location to Continue</span>
                     ) : (
                       <span>Place Order — {formatPricePaise(estimatedTotalPaise)}</span>
                     )}
