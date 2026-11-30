@@ -147,13 +147,18 @@ export const siteConfig = {
   yearsOfHeritage: '45+',
   whatsappNumber: WHATSAPP_NUMBER,
 
-  // Editable shop contact details — update remaining placeholders with actual store details
+  // Editable shop contact details — confirmed shop location, phone & Google Maps links
   contact: {
-    address: '[ADD SHOP ADDRESS]',
+    shopLocationName: 'VeeraLakshmi Tea and Sweet Stall',
+    address: 'VeeraLakshmi Tea and Sweet Stall',
     phone: '9894616191',
     openingHours: '[ADD OPENING HOURS]',
-    googleMapsEmbedUrl: '[ADD GOOGLE MAPS EMBED URL]',
-    googleMapsDirectionsUrl: '[ADD GOOGLE MAPS DIRECTIONS URL]',
+    googleMapsLocationUrl:
+      'https://www.google.com/maps/search/VeeraLakshmi+Tea+and+Sweet+Stall/@9.5114384,78.0939178,17z',
+    googleMapsEmbedUrl:
+      'https://maps.google.com/maps?q=9.5114384,78.0939178&hl=en&z=17&output=embed',
+    googleMapsDirectionsUrl:
+      'https://www.google.com/maps/dir/?api=1&destination=9.5114384,78.0939178',
   },
 
   // Editable social links — replace with live profiles when ready
@@ -262,6 +267,40 @@ export function buildOrderConfirmationWhatsAppUrl(order, preferredNumber) {
     );
   }
   return buildWhatsAppUrl(lines.join('\n'), preferredNumber || order?.store_whatsapp_number);
+}
+
+/**
+ * Builds the Google Maps embed URL from configurable store_settings coordinates
+ * (or admin-configured google_maps_embed_url), defaulting to the confirmed shop location.
+ */
+export function buildShopMapsEmbedUrl(storeSettings) {
+  if (isConfiguredUrl(storeSettings?.google_maps_embed_url)) {
+    return storeSettings.google_maps_embed_url.trim();
+  }
+  const lat = Number(storeSettings?.store_latitude);
+  const lng = Number(storeSettings?.store_longitude);
+  const resolvedLat = Number.isFinite(lat) ? lat : SHOP_ORIGIN.latitude;
+  const resolvedLng = Number.isFinite(lng) ? lng : SHOP_ORIGIN.longitude;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(
+    `${resolvedLat},${resolvedLng}`
+  )}&hl=en&z=17&output=embed`;
+}
+
+/**
+ * Builds the Google Maps "Get Directions" navigation URL from configurable
+ * store_settings coordinates (or admin-configured google_maps_directions_url).
+ */
+export function buildShopDirectionsUrl(storeSettings) {
+  if (isConfiguredUrl(storeSettings?.google_maps_directions_url)) {
+    return storeSettings.google_maps_directions_url.trim();
+  }
+  const lat = Number(storeSettings?.store_latitude);
+  const lng = Number(storeSettings?.store_longitude);
+  const resolvedLat = Number.isFinite(lat) ? lat : SHOP_ORIGIN.latitude;
+  const resolvedLng = Number.isFinite(lng) ? lng : SHOP_ORIGIN.longitude;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+    `${resolvedLat},${resolvedLng}`
+  )}`;
 }
 
 /**

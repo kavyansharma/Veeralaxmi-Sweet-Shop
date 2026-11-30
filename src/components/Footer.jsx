@@ -89,7 +89,14 @@ export default function Footer({ isProductDetail = false, onNavigateSection }) {
             <ul className="space-y-3 text-sm text-ivory/80 font-light">
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-gold-pale shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{siteConfig.contact.address}</span>
+                <a
+                  href={siteConfig.contact.googleMapsLocationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-gold-pale underline-offset-4 hover:underline transition-colors"
+                >
+                  {storeSettings?.address_text?.trim() || siteConfig.contact.shopLocationName}
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-gold-pale shrink-0 mt-0.5" aria-hidden="true" />

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { MapPin, Phone, Clock, MessageCircle, Navigation, Send } from 'lucide-react';
+import { MapPin, Phone, Clock, MessageCircle, Navigation, ExternalLink } from 'lucide-react';
 import {
   siteConfig,
   buildGeneralWhatsAppUrl,
   buildProductWhatsAppUrl,
+  buildShopDirectionsUrl,
+  buildShopMapsEmbedUrl,
   buildTelHref,
-  isConfiguredUrl,
   resolveDisplayPhone,
 } from '../config/siteConfig';
 import { useCatalog } from '../context/CatalogContext';
@@ -17,7 +18,6 @@ import DeliveryPolicyCard from './DeliveryPolicyCard';
 export default function Contact() {
   const { products, storeSettings, loading } = useCatalog();
   const [selectedProductId, setSelectedProductId] = useState('');
-  const [configNotice, setConfigNotice] = useState('');
 
   useEffect(() => {
     if (products.length === 0) {
@@ -40,21 +40,16 @@ export default function Contact() {
       )
     : generalWhatsAppUrl;
 
-  const { address, openingHours, googleMapsEmbedUrl, googleMapsDirectionsUrl } =
-    siteConfig.contact;
+  const shopLocationName = siteConfig.contact.shopLocationName;
+  const displayAddress = storeSettings?.address_text?.trim() || shopLocationName;
+  const openingHours = storeSettings?.opening_hours_text?.trim() || siteConfig.contact.openingHours;
   const phone = resolveDisplayPhone(storeSettings?.contact_phone);
-
-  const hasEmbedMap = isConfiguredUrl(googleMapsEmbedUrl);
-  const hasDirectionsUrl = isConfiguredUrl(googleMapsDirectionsUrl);
   const telHref = buildTelHref(phone);
   const isDialable = telHref.startsWith('tel:');
 
-  const handlePlaceholderClick = (e, label) => {
-    e.preventDefault();
-    setConfigNotice(
-      `${label} is currently a placeholder. Update src/config/siteConfig.js with your live shop details to activate it.`
-    );
-  };
+  const googleMapsEmbedUrl = buildShopMapsEmbedUrl(storeSettings);
+  const googleMapsDirectionsUrl = buildShopDirectionsUrl(storeSettings);
+  const googleMapsLocationUrl = siteConfig.contact.googleMapsLocationUrl;
 
   return (
     <section
@@ -78,11 +73,18 @@ export default function Contact() {
 
         {/* Delivery Charges & Information */}
         <Reveal delay={60} className="mt-10">
-          <DeliveryPolicyCard variant="section" />
+          <DeliveryPolicyCard
+            variant="section"
+            maxDistanceKm={
+              Number(storeSettings?.max_delivery_distance_km) > 0
+                ? Number(storeSettings.max_delivery_distance_km)
+                : 30
+            }
+          />
         </Reveal>
 
         <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          {/* Left: Heritage Shop Details Card */}
+          {/* Left: Heritage Shop Contact Information Card */}
           <Reveal className="lg:col-span-5 flex">
             <div className="relative w-full bg-maroon text-ivory p-7 sm:p-10 border border-gold/45 shadow-heritage-lg flex flex-col justify-between">
               <CornerFlourish
@@ -99,7 +101,7 @@ export default function Contact() {
                   {siteConfig.tagline}
                 </p>
                 <h3 className="font-display text-2xl sm:text-3xl font-semibold text-ivory mt-1.5">
-                  {siteConfig.brandName}
+                  {shopLocationName}
                 </h3>
 
                 <div className="w-12 h-px bg-gold/60 my-6" aria-hidden="true" />
@@ -111,10 +113,17 @@ export default function Contact() {
                     </div>
                     <div>
                       <dt className="text-xs uppercase tracking-[0.18em] text-gold-pale font-medium">
-                        Address
+                        Shop Location
                       </dt>
                       <dd className="mt-1 text-sm sm:text-base text-ivory/90 leading-relaxed">
-                        {address}
+                        <a
+                          href={googleMapsLocationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-gold-pale underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-[2px]"
+                        >
+                          {displayAddress}
+                        </a>
                       </dd>
                     </div>
                   </div>
@@ -131,7 +140,7 @@ export default function Contact() {
                         {isDialable ? (
                           <a
                             href={telHref}
-                            aria-label={`Call ${siteConfig.brandName} at ${phone}`}
+                            aria-label={`Call ${shopLocationName} at ${phone}`}
                             className="hover:text-gold-pale underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-[2px]"
                           >
                             {phone}
@@ -157,85 +166,49 @@ export default function Contact() {
                 </dl>
               </div>
 
-              {/* Action Buttons */}
+              {/* Direct Call & Directions Actions */}
               <div className="mt-9 pt-6 border-t border-gold/25 flex flex-col gap-3">
-                {generalWhatsAppUrl ? (
-                  <a
-                    href={generalWhatsAppUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-gold hover:bg-gold-light text-burgundy-deep font-semibold text-sm tracking-wide rounded-[2px] transition-colors shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
-                  >
-                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                    <span>WhatsApp Order</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    title="WhatsApp ordering will be enabled once the store WhatsApp number is configured."
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-burgundy text-ivory/55 font-semibold text-sm tracking-wide border border-gold/25 rounded-[2px] cursor-not-allowed"
-                  >
-                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                    <span>WhatsApp Order Unavailable</span>
-                  </button>
-                )}
+                <a
+                  href={googleMapsDirectionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 bg-gold hover:bg-gold-light text-burgundy-deep font-semibold text-sm tracking-wide rounded-[2px] transition-colors shadow-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
+                >
+                  <Navigation className="w-4 h-4" aria-hidden="true" />
+                  <span>Get Directions</span>
+                </a>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <a
-                    href={telHref}
-                    onClick={!isDialable ? (e) => handlePlaceholderClick(e, 'Phone number') : undefined}
-                    title={
-                      isDialable
-                        ? `Call ${phone}`
-                        : 'Configure phone number in src/config/siteConfig.js'
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-burgundy hover:bg-burgundy-deep text-ivory text-xs sm:text-sm font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                  >
-                    <Phone className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                    <span>Call Now</span>
-                  </a>
-
-                  <a
-                    href={hasDirectionsUrl ? googleMapsDirectionsUrl : '#map-embed-frame'}
-                    target={hasDirectionsUrl ? '_blank' : undefined}
-                    rel={hasDirectionsUrl ? 'noopener noreferrer' : undefined}
-                    onClick={
-                      !hasDirectionsUrl
-                        ? (e) => handlePlaceholderClick(e, 'Google Maps directions URL')
-                        : undefined
-                    }
-                    title={
-                      hasDirectionsUrl
-                        ? 'Open Google Maps directions'
-                        : 'Configure Google Maps URL in src/config/siteConfig.js'
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-burgundy hover:bg-burgundy-deep text-ivory text-xs sm:text-sm font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                  >
-                    <Navigation className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                    <span>Google Maps</span>
-                  </a>
-                </div>
-
-                {configNotice && (
-                  <p
-                    role="status"
-                    className="mt-1 px-3.5 py-2.5 bg-burgundy-deep/90 border border-gold/45 text-xs text-gold-pale leading-relaxed"
-                  >
-                    {configNotice}
-                  </p>
-                )}
+                <a
+                  href={telHref}
+                  title={isDialable ? `Call ${phone}` : undefined}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-burgundy hover:bg-burgundy-deep text-ivory text-xs sm:text-sm font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  <Phone className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                  <span>Call {phone}</span>
+                </a>
               </div>
             </div>
           </Reveal>
 
-          {/* Right: Quick WhatsApp Sweet Selector + Editable Google Maps Embed */}
+          {/* Right: Single WhatsApp Sweet Enquiry + Interactive Shop Location Map */}
           <Reveal delay={100} className="lg:col-span-7 flex flex-col gap-6">
-            {/* Quick WhatsApp Order Selector */}
+            {/* WhatsApp Enquiry Section (Single WhatsApp Enquiry button) */}
             <div className="bg-white border border-gold/30 p-6 sm:p-7 shadow-sm">
-              <h3 className="font-display text-xl sm:text-2xl font-semibold text-burgundy">
-                Quick WhatsApp Sweet Enquiry
-              </h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-xl sm:text-2xl font-semibold text-burgundy">
+                  WhatsApp Enquiry
+                </h3>
+                {isDialable && (
+                  <a
+                    href={telHref}
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-maroon hover:text-burgundy underline-offset-4 hover:underline"
+                    aria-label={`Contact number ${phone}`}
+                  >
+                    <Phone className="w-3.5 h-3.5 text-gold-dark" aria-hidden="true" />
+                    <span>{phone}</span>
+                  </a>
+                )}
+              </div>
               <p className="text-sm text-umber mt-1.5">
                 Select a sweet or savoury below to open WhatsApp with a ready-to-send enquiry
                 message.
@@ -278,10 +251,11 @@ export default function Contact() {
                     href={quickEnquiryUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-testid="contact-whatsapp-enquiry"
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-maroon hover:bg-burgundy text-ivory text-sm font-medium border border-gold/50 rounded-[2px] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   >
-                    <Send className="w-4 h-4 text-gold-pale" aria-hidden="true" />
-                    <span>Enquire on WhatsApp</span>
+                    <MessageCircle className="w-4 h-4 text-gold-pale" aria-hidden="true" />
+                    <span>WhatsApp Enquiry</span>
                   </a>
                 ) : (
                   <button
@@ -290,45 +264,63 @@ export default function Contact() {
                     title="WhatsApp enquiry will be enabled once the store WhatsApp number is configured."
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-ivory-dark text-umber-light text-sm font-medium border border-gold/25 rounded-[2px] whitespace-nowrap cursor-not-allowed"
                   >
-                    <Send className="w-4 h-4 text-umber-light" aria-hidden="true" />
+                    <MessageCircle className="w-4 h-4 text-umber-light" aria-hidden="true" />
                     <span>WhatsApp Unavailable</span>
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Google Maps Embed Frame */}
+            {/* Interactive Shop Location Map */}
             <div
               id="map-embed-frame"
-              className="flex-1 min-h-[300px] sm:min-h-[340px] bg-white border border-gold/35 shadow-sm overflow-hidden flex flex-col"
+              className="flex-1 min-h-[320px] sm:min-h-[360px] bg-white border border-gold/35 shadow-sm overflow-hidden flex flex-col"
             >
-              {hasEmbedMap ? (
-                <iframe
-                  title="Veeralakshmi Sweet Stall Location Map"
-                  src={googleMapsEmbedUrl}
-                  className="w-full h-full min-h-[320px] border-0"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  allowFullScreen
-                />
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-ivory-light/90 gold-double-frame">
-                  <div className="w-14 h-14 flex items-center justify-center border border-gold/50 bg-ivory text-maroon mb-4">
-                    <MapPin className="w-6 h-6" aria-hidden="true" />
+              <div className="px-5 py-3.5 bg-ivory-light border-b border-gold/25 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <MapPin className="w-4 h-4 text-maroon shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-gold-dark font-semibold">
+                      Shop Location
+                    </p>
+                    <p className="font-display text-base sm:text-lg font-semibold text-burgundy truncate">
+                      {shopLocationName}
+                    </p>
                   </div>
-                  <p className="font-display text-xl font-semibold text-burgundy">
-                    Shop Location Map
-                  </p>
-                  <p className="mt-2 px-3 py-1 bg-ivory-dark border border-gold/40 font-mono text-xs text-maroon">
-                    {googleMapsEmbedUrl}
-                  </p>
-                  <p className="mt-3 text-xs sm:text-sm text-umber max-w-md leading-relaxed">
-                    Paste your Google Maps embed URL in{' '}
-                    <code className="font-mono text-xs text-maroon">src/config/siteConfig.js</code>{' '}
-                    to display an interactive map here automatically.
-                  </p>
                 </div>
-              )}
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={googleMapsDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="shop-location-directions"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-maroon hover:bg-burgundy text-ivory text-xs font-medium border border-gold/50 rounded-[2px] transition-colors"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-gold-pale" aria-hidden="true" />
+                    <span>Get Directions</span>
+                  </a>
+                  <a
+                    href={googleMapsLocationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${shopLocationName} in Google Maps`}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 bg-white hover:bg-ivory text-burgundy text-xs font-medium border border-gold/40 rounded-[2px] transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-gold-dark" aria-hidden="true" />
+                    <span className="hidden sm:inline">Maps</span>
+                  </a>
+                </div>
+              </div>
+
+              <iframe
+                title={`${shopLocationName} — Interactive Google Map`}
+                src={googleMapsEmbedUrl}
+                className="w-full flex-1 min-h-[280px] sm:min-h-[320px] border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
             </div>
           </Reveal>
         </div>
@@ -336,4 +328,3 @@ export default function Contact() {
     </section>
   );
 }
-

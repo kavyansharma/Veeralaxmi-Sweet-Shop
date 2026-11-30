@@ -356,14 +356,13 @@ export async function fetchProductBySlug(slug) {
 }
 
 /**
- * Fetches public singleton store metadata (including whatsapp_number) from Supabase.
+ * Fetches public singleton store metadata (including contact info, shop
+ * coordinates, and delivery settings) from Supabase.
  */
 export async function fetchPublicStoreSettings() {
   const { data, error } = await supabase
     .from('store_settings')
-    .select(
-      'store_name, tagline, contact_phone, whatsapp_number, address_text, opening_hours_text, is_accepting_orders'
-    )
+    .select('*')
     .eq('singleton_key', true)
     .maybeSingle();
 

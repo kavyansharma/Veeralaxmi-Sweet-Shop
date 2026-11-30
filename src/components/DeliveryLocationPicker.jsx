@@ -331,8 +331,8 @@ export default function DeliveryLocationPicker({
             </span>
           </span>
           {selectedCoords && (
-            <span className="font-mono text-[10px] text-umber">
-              Pin: {selectedCoords.latitude.toFixed(5)}, {selectedCoords.longitude.toFixed(5)}
+            <span className="text-[11px] font-medium text-maroon">
+              Delivery pin placed
             </span>
           )}
         </div>
