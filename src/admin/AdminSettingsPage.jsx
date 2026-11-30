@@ -619,7 +619,7 @@ export default function AdminSettingsPage() {
                       {formatPricePaise(z.delivery_fee_paise)} · Min{' '}
                       {formatPricePaise(z.min_order_paise)}
                       {z.free_delivery_threshold_paise !== null
-                        ? ` · Free ≥ ${formatPricePaise(z.free_delivery_threshold_paise)}`
+                        ? ` · Free > ${formatPricePaise(z.free_delivery_threshold_paise)}`
                         : ''}
                     </td>
                     <td className="py-2.5 px-3 text-xs text-umber">

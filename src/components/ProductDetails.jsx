@@ -23,6 +23,7 @@ import {
 } from '../lib/catalogService';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import DeliveryPolicyCard from './DeliveryPolicyCard';
 import ProductImagePlaceholder from './ProductImagePlaceholder';
 import SweetCard from './SweetCard';
 
@@ -603,6 +604,9 @@ export default function ProductDetails({
                       </button>
                     )}
                   </div>
+
+                  {/* Delivery Charges Policy */}
+                  <DeliveryPolicyCard variant="compact" className="mt-6" />
 
                   {/* Optional Product Metadata from Supabase */}
                   {(product.ingredients ||

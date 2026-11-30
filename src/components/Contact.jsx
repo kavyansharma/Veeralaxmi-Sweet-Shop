@@ -6,11 +6,13 @@ import {
   buildProductWhatsAppUrl,
   buildTelHref,
   isConfiguredUrl,
+  resolveDisplayPhone,
 } from '../config/siteConfig';
 import { useCatalog } from '../context/CatalogContext';
 import { formatPricePaise } from '../lib/catalogService';
 import Reveal from './Reveal';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import DeliveryPolicyCard from './DeliveryPolicyCard';
 
 export default function Contact() {
   const { products, storeSettings, loading } = useCatalog();
@@ -38,8 +40,9 @@ export default function Contact() {
       )
     : generalWhatsAppUrl;
 
-  const { address, phone, openingHours, googleMapsEmbedUrl, googleMapsDirectionsUrl } =
+  const { address, openingHours, googleMapsEmbedUrl, googleMapsDirectionsUrl } =
     siteConfig.contact;
+  const phone = resolveDisplayPhone(storeSettings?.contact_phone);
 
   const hasEmbedMap = isConfiguredUrl(googleMapsEmbedUrl);
   const hasDirectionsUrl = isConfiguredUrl(googleMapsDirectionsUrl);
@@ -73,7 +76,12 @@ export default function Contact() {
           </p>
         </Reveal>
 
-        <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        {/* Delivery Charges & Information */}
+        <Reveal delay={60} className="mt-10">
+          <DeliveryPolicyCard variant="section" />
+        </Reveal>
+
+        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* Left: Heritage Shop Details Card */}
           <Reveal className="lg:col-span-5 flex">
             <div className="relative w-full bg-maroon text-ivory p-7 sm:p-10 border border-gold/45 shadow-heritage-lg flex flex-col justify-between">
@@ -119,7 +127,19 @@ export default function Contact() {
                       <dt className="text-xs uppercase tracking-[0.18em] text-gold-pale font-medium">
                         Phone
                       </dt>
-                      <dd className="mt-1 text-sm sm:text-base text-ivory/90">{phone}</dd>
+                      <dd className="mt-1 text-sm sm:text-base text-ivory/90">
+                        {isDialable ? (
+                          <a
+                            href={telHref}
+                            aria-label={`Call ${siteConfig.brandName} at ${phone}`}
+                            className="hover:text-gold-pale underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-[2px]"
+                          >
+                            {phone}
+                          </a>
+                        ) : (
+                          phone
+                        )}
+                      </dd>
                     </div>
                   </div>
 

@@ -3,7 +3,9 @@ import { Instagram, Facebook, MessageCircle, MapPin, Phone, Clock } from 'lucide
 import {
   siteConfig,
   buildGeneralWhatsAppUrl,
+  buildTelHref,
   isConfiguredUrl,
+  resolveDisplayPhone,
 } from '../config/siteConfig';
 import { useCatalog } from '../context/CatalogContext';
 import { BrandLogo } from './Ornament';
@@ -14,6 +16,9 @@ export default function Footer({ isProductDetail = false, onNavigateSection }) {
   const hasInstagram = isConfiguredUrl(siteConfig.social.instagram);
   const hasFacebook = isConfiguredUrl(siteConfig.social.facebook);
   const whatsappUrl = buildGeneralWhatsAppUrl(storeSettings?.whatsapp_number);
+  const phone = resolveDisplayPhone(storeSettings?.contact_phone);
+  const telHref = buildTelHref(phone);
+  const isDialable = telHref.startsWith('tel:');
 
   const handleFooterNav = (e, id) => {
     if (isProductDetail && onNavigateSection) {
@@ -88,7 +93,17 @@ export default function Footer({ isProductDetail = false, onNavigateSection }) {
               </li>
               <li className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-gold-pale shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{siteConfig.contact.phone}</span>
+                {isDialable ? (
+                  <a
+                    href={telHref}
+                    aria-label={`Call ${siteConfig.brandName} at ${phone}`}
+                    className="hover:text-gold-pale underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-[2px]"
+                  >
+                    {phone}
+                  </a>
+                ) : (
+                  <span>{phone}</span>
+                )}
               </li>
               <li className="flex items-start gap-2.5">
                 <Clock className="w-4 h-4 text-gold-pale shrink-0 mt-0.5" aria-hidden="true" />

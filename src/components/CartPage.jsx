@@ -10,8 +10,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { DELIVERY_POLICY, getFreeDeliveryStatus } from '../config/siteConfig';
 import { formatPricePaise, formatWeightGrams } from '../lib/catalogService';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import DeliveryPolicyCard from './DeliveryPolicyCard';
 import ProductImagePlaceholder from './ProductImagePlaceholder';
 
 export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProduct }) {
@@ -35,6 +37,7 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
     catalogLoading || Boolean(catalogError) || hasUnavailableItems || hasUnverifiedItems;
 
   const formattedSubtotal = formatPricePaise(subtotalPaise) || '₹0';
+  const freeDelivery = getFreeDeliveryStatus(subtotalPaise, DELIVERY_POLICY.freeDeliveryAbovePaise);
 
   return (
     <section className="py-12 sm:py-16 lg:py-20 heritage-pattern-ivory min-h-[72vh]">
@@ -314,11 +317,17 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                   </div>
                   <div className="flex items-center justify-between text-umber-dark">
                     <dt>Delivery Charges</dt>
-                    <dd className="text-xs text-umber-light">Calculated at checkout</dd>
+                    <dd className="text-right">
+                      {freeDelivery.qualifies ? (
+                        <span className="font-semibold text-maroon">FREE</span>
+                      ) : (
+                        <span className="text-xs text-umber-light">₹20 – ₹100 at checkout</span>
+                      )}
+                    </dd>
                   </div>
                   <div className="pt-3 border-t border-gold/25 flex items-baseline justify-between">
                     <dt className="font-display text-lg font-semibold text-burgundy">
-                      Estimated Total
+                      {freeDelivery.qualifies ? 'Estimated Total' : 'Product Subtotal'}
                     </dt>
                     <dd className="font-display text-2xl font-semibold text-maroon">
                       {formattedSubtotal}
@@ -326,9 +335,15 @@ export default function CartPage({ onNavigateHome, onNavigatePath, onSelectProdu
                   </div>
                 </dl>
 
+                <DeliveryPolicyCard
+                  variant="compact"
+                  subtotalPaise={subtotalPaise}
+                  className="mt-5"
+                />
+
                 <p className="mt-3 text-[11px] text-umber-light leading-relaxed">
-                  Delivery fee and final total are verified automatically using live store prices
-                  and delivery zones at checkout.
+                  Exact delivery charge is selected by distance band and verified on our server at
+                  checkout.
                 </p>
 
                 <div className="mt-6 space-y-3">

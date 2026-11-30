@@ -12,7 +12,12 @@ import {
   Truck,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { siteConfig } from '../config/siteConfig';
+import {
+  DELIVERY_POLICY,
+  calculateDeliveryFeePaise,
+  getFreeDeliveryStatus,
+  siteConfig,
+} from '../config/siteConfig';
 import { formatPricePaise } from '../lib/catalogService';
 import {
   fetchCheckoutConfig,
@@ -20,6 +25,7 @@ import {
   placeCustomerOrder,
 } from '../lib/checkoutService';
 import { CornerFlourish, SectionDivider } from './Ornament';
+import DeliveryPolicyCard from './DeliveryPolicyCard';
 
 const OCCASION_OPTIONS = [
   { value: '', label: 'Select an occasion (optional)' },
@@ -158,19 +164,32 @@ export default function CheckoutPage({
     return Math.max(storeMin, zoneMin);
   }, [storeSettings, selectedZone, fulfillmentType]);
 
-  const estimatedDeliveryFeePaise = useMemo(() => {
-    if (fulfillmentType === 'pickup') return 0;
-    if (selectedZone) {
-      if (
-        selectedZone.free_delivery_threshold_paise !== null &&
-        subtotalPaise >= selectedZone.free_delivery_threshold_paise
-      ) {
-        return 0;
-      }
-      return selectedZone.delivery_fee_paise || 0;
+  const activeFreeDeliveryThresholdPaise = useMemo(() => {
+    if (
+      selectedZone &&
+      selectedZone.free_delivery_threshold_paise !== null &&
+      selectedZone.free_delivery_threshold_paise !== undefined
+    ) {
+      return selectedZone.free_delivery_threshold_paise;
     }
-    return storeSettings?.default_delivery_fee_paise || 0;
-  }, [fulfillmentType, selectedZone, subtotalPaise, storeSettings]);
+    return DELIVERY_POLICY.freeDeliveryAbovePaise;
+  }, [selectedZone]);
+
+  const estimatedDeliveryFeePaise = useMemo(
+    () =>
+      calculateDeliveryFeePaise({
+        fulfillmentType,
+        subtotalPaise,
+        selectedZone,
+        storeSettings,
+      }),
+    [fulfillmentType, selectedZone, subtotalPaise, storeSettings]
+  );
+
+  const freeDeliveryStatus = useMemo(
+    () => getFreeDeliveryStatus(subtotalPaise, activeFreeDeliveryThresholdPaise),
+    [subtotalPaise, activeFreeDeliveryThresholdPaise]
+  );
 
   const estimatedTotalPaise = subtotalPaise + estimatedDeliveryFeePaise;
   const belowMinOrder = effectiveMinOrderPaise > 0 && subtotalPaise < effectiveMinOrderPaise;
@@ -663,10 +682,10 @@ export default function CheckoutPage({
                               )}
                               {selectedZone.free_delivery_threshold_paise !== null && (
                                 <p>
-                                  <strong className="text-burgundy">Free Delivery:</strong> On
-                                  orders of{' '}
-                                  {formatPricePaise(selectedZone.free_delivery_threshold_paise)} or
-                                  more.
+                                  <strong className="text-burgundy">Free Delivery:</strong> Free
+                                  delivery on orders above{' '}
+                                  {formatPricePaise(selectedZone.free_delivery_threshold_paise)}{' '}
+                                  (based on product subtotal).
                                 </p>
                               )}
                               {Array.isArray(selectedZone.postal_codes) &&
@@ -682,12 +701,19 @@ export default function CheckoutPage({
                       ) : (
                         <p className="text-xs text-umber bg-ivory-light border border-gold/25 p-3">
                           Standard store delivery applies
-                          {storeSettings?.default_delivery_fee_paise
-                            ? ` (${formatPricePaise(storeSettings.default_delivery_fee_paise)})`
-                            : ''}
+                          {estimatedDeliveryFeePaise > 0
+                            ? ` (${formatPricePaise(estimatedDeliveryFeePaise)})`
+                            : ' (Free)'}
                           . Our team will confirm delivery timing by phone.
                         </p>
                       )}
+
+                      <DeliveryPolicyCard
+                        variant="compact"
+                        subtotalPaise={subtotalPaise}
+                        thresholdPaise={activeFreeDeliveryThresholdPaise}
+                        className="mt-4"
+                      />
                     </div>
                   )}
 
@@ -1019,14 +1045,31 @@ export default function CheckoutPage({
                       </dd>
                     </div>
 
-                    <div className="flex items-center justify-between text-umber-dark">
+                    <div className="flex items-start justify-between gap-3 text-umber-dark">
                       <dt>
-                        {fulfillmentType === 'pickup' ? 'Store Pickup' : 'Delivery Charges'}
+                        <span>
+                          {fulfillmentType === 'pickup' ? 'Store Pickup' : 'Delivery Charges'}
+                        </span>
+                        {fulfillmentType === 'delivery' && selectedZone && (
+                          <span className="block text-[11px] text-umber-light">
+                            {selectedZone.name}
+                          </span>
+                        )}
                       </dt>
-                      <dd className="font-medium text-burgundy">
-                        {estimatedDeliveryFeePaise === 0
-                          ? 'Free'
-                          : formatPricePaise(estimatedDeliveryFeePaise)}
+                      <dd className="text-right font-medium text-burgundy">
+                        {estimatedDeliveryFeePaise === 0 ? (
+                          <span className="text-maroon font-semibold">
+                            FREE
+                            {fulfillmentType === 'delivery' && freeDeliveryStatus.qualifies && (
+                              <span className="block text-[10px] font-normal text-umber-light">
+                                Order above{' '}
+                                {formatPricePaise(activeFreeDeliveryThresholdPaise) || '₹1,000'}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          formatPricePaise(estimatedDeliveryFeePaise)
+                        )}
                       </dd>
                     </div>
 

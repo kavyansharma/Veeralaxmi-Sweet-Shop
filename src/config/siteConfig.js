@@ -3,7 +3,106 @@
  * Update the placeholder values below with the shop's live details.
  */
 
-export const WHATSAPP_NUMBER = 'YOUR_WHATSAPP_NUMBER';
+export const WHATSAPP_NUMBER = '+919894616191';
+
+/**
+ * Confirmed delivery policy for Veeralakshmi Sweet Stall.
+ * Free delivery applies strictly when the eligible product subtotal is
+ * ABOVE ₹1,000 (> 100000 paise), calculated before delivery charges.
+ */
+export const DELIVERY_POLICY = {
+  freeDeliveryAbovePaise: 100000,
+  freeDeliveryThresholdLabel: '₹1,000',
+  freeDeliveryNotice: 'Free delivery on orders above ₹1,000',
+  bands: [
+    {
+      id: 'within-10-km',
+      name: 'Within 10 km',
+      feePaise: 2000,
+      feeLabel: '₹20',
+      description: 'Local delivery within 10 km of our stall',
+    },
+    {
+      id: 'within-30-km',
+      name: 'Within 30 km',
+      feePaise: 5000,
+      feeLabel: '₹50',
+      description: 'Extended local delivery within 30 km',
+    },
+    {
+      id: 'overall-delivery-area',
+      name: 'Overall delivery area',
+      feePaise: 10000,
+      feeLabel: '₹100',
+      description: 'Overall serviceable delivery area',
+    },
+  ],
+};
+
+/**
+ * Computes delivery fee in paise based strictly on eligible product subtotal
+ * (before delivery charges) and selected delivery zone / policy band.
+ *
+ * Rules:
+ * - Store pickup -> ₹0
+ * - Eligible product subtotal strictly > free_delivery_threshold_paise (₹1,000) -> ₹0
+ * - Otherwise -> selected zone delivery_fee_paise (₹20 / ₹50 / ₹100)
+ */
+export function calculateDeliveryFeePaise({
+  fulfillmentType = 'delivery',
+  subtotalPaise = 0,
+  selectedZone = null,
+  storeSettings = null,
+}) {
+  if (fulfillmentType === 'pickup') return 0;
+
+  const safeSubtotal =
+    typeof subtotalPaise === 'number' && Number.isFinite(subtotalPaise) && subtotalPaise > 0
+      ? subtotalPaise
+      : 0;
+
+  if (selectedZone) {
+    const threshold =
+      selectedZone.free_delivery_threshold_paise !== null &&
+      selectedZone.free_delivery_threshold_paise !== undefined
+        ? selectedZone.free_delivery_threshold_paise
+        : null;
+
+    if (threshold !== null && safeSubtotal > threshold) {
+      return 0;
+    }
+    return selectedZone.delivery_fee_paise || 0;
+  }
+
+  if (safeSubtotal > DELIVERY_POLICY.freeDeliveryAbovePaise) {
+    return 0;
+  }
+  return storeSettings?.default_delivery_fee_paise ?? 10000;
+}
+
+/**
+ * Evaluates free-delivery eligibility strictly on product subtotal > threshold.
+ */
+export function getFreeDeliveryStatus(
+  subtotalPaise = 0,
+  thresholdPaise = DELIVERY_POLICY.freeDeliveryAbovePaise
+) {
+  const safeSubtotal =
+    typeof subtotalPaise === 'number' && Number.isFinite(subtotalPaise) && subtotalPaise > 0
+      ? subtotalPaise
+      : 0;
+  const qualifies = thresholdPaise !== null && safeSubtotal > thresholdPaise;
+  const gapToThresholdPaise =
+    thresholdPaise !== null && safeSubtotal < thresholdPaise ? thresholdPaise - safeSubtotal : 0;
+  const isExactlyAtThreshold = thresholdPaise !== null && safeSubtotal === thresholdPaise;
+
+  return {
+    qualifies,
+    thresholdPaise,
+    gapToThresholdPaise,
+    isExactlyAtThreshold,
+  };
+}
 
 export const siteConfig = {
   brandName: 'Veeralakshmi Sweet Stall',
@@ -11,10 +110,10 @@ export const siteConfig = {
   yearsOfHeritage: '45+',
   whatsappNumber: WHATSAPP_NUMBER,
 
-  // Editable shop contact placeholders — replace with actual store details
+  // Editable shop contact details — update remaining placeholders with actual store details
   contact: {
     address: '[ADD SHOP ADDRESS]',
-    phone: '[ADD PHONE NUMBER]',
+    phone: '9894616191',
     openingHours: '[ADD OPENING HOURS]',
     googleMapsEmbedUrl: '[ADD GOOGLE MAPS EMBED URL]',
     googleMapsDirectionsUrl: '[ADD GOOGLE MAPS DIRECTIONS URL]',
@@ -55,9 +154,9 @@ export const siteConfig = {
 };
 
 /**
- * Resolves a usable WhatsApp phone number (digits only, >= 10 digits),
- * prioritizing the live Supabase store_settings.whatsapp_number and
- * rejecting unconfigured placeholder strings.
+ * Resolves a usable WhatsApp phone number in international format (digits only,
+ * e.g. "919894616191" for India +919894616191), prioritizing the live Supabase
+ * store_settings.whatsapp_number and falling back to WHATSAPP_NUMBER.
  */
 export function resolveWhatsAppNumber(preferredNumber) {
   const candidates = [preferredNumber, WHATSAPP_NUMBER];
@@ -66,7 +165,10 @@ export function resolveWhatsAppNumber(preferredNumber) {
     const raw = String(candidate).trim();
     if (!raw || /YOUR_WHATSAPP_NUMBER|ADD /i.test(raw)) continue;
     const digits = raw.replace(/\D/g, '');
-    if (digits.length >= 10 && digits.length <= 15) {
+    if (digits.length === 10) {
+      return `91${digits}`;
+    }
+    if (digits.length >= 11 && digits.length <= 15) {
       return digits;
     }
   }
@@ -133,10 +235,39 @@ export function isConfiguredUrl(value) {
 }
 
 /**
- * Checks whether a placeholder phone string contains dialable digits.
+ * Resolves the shop's display phone number, preferring a valid live
+ * store_settings.contact_phone and falling back to siteConfig.contact.phone.
+ */
+export function resolveDisplayPhone(preferredPhone) {
+  const candidates = [preferredPhone, siteConfig.contact.phone];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
+    const raw = String(candidate).trim();
+    if (!raw || /ADD /i.test(raw)) continue;
+    return raw;
+  }
+  return siteConfig.contact.phone;
+}
+
+/**
+ * Builds a clickable tel: href in international format for India
+ * (e.g., "9894616191" -> "tel:+919894616191") when dialable digits exist.
  */
 export function buildTelHref(phoneValue) {
-  const digits = String(phoneValue || '').replace(/[^\d+]/g, '');
-  return digits.length >= 6 ? `tel:${digits}` : '#contact';
+  const raw = String(phoneValue || '').trim();
+  if (!raw || /ADD /i.test(raw)) return '#contact';
+  const cleaned = raw.replace(/[^\d+]/g, '');
+  const digitsOnly = cleaned.replace(/\D/g, '');
+  if (digitsOnly.length < 6) return '#contact';
+  if (cleaned.startsWith('+')) {
+    return `tel:+${digitsOnly}`;
+  }
+  if (digitsOnly.length === 10) {
+    return `tel:+91${digitsOnly}`;
+  }
+  if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
+    return `tel:+${digitsOnly}`;
+  }
+  return `tel:${cleaned}`;
 }
 
