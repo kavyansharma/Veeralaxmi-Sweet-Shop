@@ -44,6 +44,7 @@ function createCustomerDivIcon() {
 export default function DeliveryLocationPicker({
   shopOrigin = SHOP_ORIGIN,
   addressQuery = '',
+  isForSomeoneElse = false,
   selectedCoords = null,
   onSelectCoords,
   onAddressDetected,
@@ -265,11 +266,12 @@ export default function DeliveryLocationPicker({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-umber-dark font-semibold">
-            Delivery Location &amp; Road Distance *
+            Optional Map Pin &amp; Road Distance Check
           </p>
           <p className="text-xs text-umber mt-0.5">
-            Click on the map, drag the pin, locate your typed address, or use your current location
-            to calculate actual road distance from {shopName}.
+            {isForSomeoneElse
+              ? `Ordering for someone else: enter the recipient's full address manually below. Optionally click "Locate Typed Address" or place a pin on the map at the recipient's location.`
+              : `Optional convenience — type your address manually below, or click on the map / use current location to pre-fill and check exact road distance from ${shopName}.`}
           </p>
         </div>
       </div>
@@ -287,22 +289,24 @@ export default function DeliveryLocationPicker({
           ) : (
             <Search className="w-3.5 h-3.5 text-gold-pale" aria-hidden="true" />
           )}
-          <span>Locate Typed Address</span>
+          <span>Locate Typed Address on Map</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleUseCurrentLocation}
-          disabled={locatingGps || locatingAddress}
-          className="inline-flex items-center gap-2 px-3.5 py-2 bg-ivory-light hover:bg-ivory disabled:opacity-50 text-burgundy text-xs font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-        >
-          {locatingGps ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-maroon" aria-hidden="true" />
-          ) : (
-            <Crosshair className="w-3.5 h-3.5 text-maroon" aria-hidden="true" />
-          )}
-          <span>Use My Current Location</span>
-        </button>
+        {!isForSomeoneElse && (
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={locatingGps || locatingAddress}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-ivory-light hover:bg-ivory disabled:opacity-50 text-burgundy text-xs font-medium border border-gold/45 rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+          >
+            {locatingGps ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-maroon" aria-hidden="true" />
+            ) : (
+              <Crosshair className="w-3.5 h-3.5 text-maroon" aria-hidden="true" />
+            )}
+            <span>Use My Current Location (Optional)</span>
+          </button>
+        )}
       </div>
 
       {lookupError && (

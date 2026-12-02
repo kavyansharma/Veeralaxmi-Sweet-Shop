@@ -148,6 +148,19 @@ export default function OrderConfirmationPage({ order, onNavigateHome }) {
               {order.customer_phone && (
                 <p className="text-xs text-umber mt-0.5">{order.customer_phone}</p>
               )}
+              {!isPickup && order.is_for_someone_else && (
+                <div className="mt-2.5 pt-2.5 border-t border-gold/25">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-maroon font-semibold">
+                    Ordered for Someone Else — Recipient
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-burgundy">
+                    {order.recipient_name}
+                  </p>
+                  {order.recipient_phone && (
+                    <p className="text-xs text-umber">{order.recipient_phone}</p>
+                  )}
+                </div>
+              )}
               {isPickup ? (
                 <p className="mt-2 text-xs text-umber flex items-start gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-maroon shrink-0 mt-0.5" aria-hidden="true" />

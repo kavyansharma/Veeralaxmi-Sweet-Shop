@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Calendar,
   Check,
   Clock,
   Loader2,
@@ -72,6 +73,82 @@ function formatPaymentMethod(code, fulfillmentType) {
   return fulfillmentType === 'pickup' ? 'Pay at Store Pickup' : 'Pay on Delivery';
 }
 
+function extractOrderRecipient(order) {
+  if (!order) {
+    return { isForSomeoneElse: false, recipientName: null, recipientPhone: null, cleanLandmark: null };
+  }
+
+  if (order.is_for_someone_else || order.recipient_name || order.recipient_phone) {
+    return {
+      isForSomeoneElse: Boolean(order.is_for_someone_else),
+      recipientName: order.recipient_name || order.customer_name,
+      recipientPhone: order.recipient_phone || order.customer_phone,
+      cleanLandmark: order.delivery_landmark || null,
+    };
+  }
+
+  // Backward-compatible extraction for pre-migration orders tagged in delivery_landmark
+  const rawLandmark = String(order.delivery_landmark || '');
+  const match = rawLandmark.match(/^\[For Someone Else\]\s*Recipient:\s*([^()]+?)\s*\(([^)]+)\)(?:\s*\|\s*(.*))?$/i);
+  if (match) {
+    return {
+      isForSomeoneElse: true,
+      recipientName: match[1].trim(),
+      recipientPhone: match[2].trim(),
+      cleanLandmark: match[3]?.trim() || null,
+    };
+  }
+
+  return {
+    isForSomeoneElse: false,
+    recipientName: order.customer_name,
+    recipientPhone: order.customer_phone,
+    cleanLandmark: order.delivery_landmark || null,
+  };
+}
+
+function formatFullDeliveryAddress(order, cleanLandmark) {
+  const structuredParts = [
+    order.delivery_house_flat,
+    order.delivery_building_name,
+    order.delivery_street_road,
+    order.delivery_area_locality,
+  ].filter(Boolean);
+
+  const lineParts =
+    structuredParts.length > 0
+      ? structuredParts
+      : [order.delivery_address_line1, order.delivery_address_line2].filter(Boolean);
+
+  return [
+    ...lineParts,
+    cleanLandmark ? `Landmark: ${cleanLandmark}` : null,
+    order.delivery_city,
+    order.delivery_state,
+    order.delivery_postal_code ? `PIN: ${order.delivery_postal_code}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+function getIstDateKey(isoOrDate) {
+  if (!isoOrDate) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    }).formatToParts(new Date(isoOrDate));
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    return y && m && d ? `${y}-${m}-${d}` : '';
+  } catch {
+    return '';
+  }
+}
+
 export default function AdminOrdersPage() {
   const { adminProfile, user } = useAdminAuth();
   const [orders, setOrders] = useState([]);
@@ -80,6 +157,11 @@ export default function AdminOrdersPage() {
   const [feedback, setFeedback] = useState('');
 
   const [statusFilter, setStatusFilter] = useState('all');
+  const [fulfillmentFilter, setFulfillmentFilter] = useState('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
+  const [datePreset, setDatePreset] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState(null);
 
@@ -110,16 +192,64 @@ export default function AdminOrdersPage() {
 
   const filteredOrders = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
+    const todayKey = getIstDateKey(new Date());
+    const nowMs = Date.now();
+
     return orders.filter((order) => {
       if (statusFilter !== 'all' && order.status !== statusFilter) return false;
+      if (fulfillmentFilter !== 'all' && order.fulfillment_type !== fulfillmentFilter) return false;
+      if (paymentStatusFilter !== 'all' && order.payment_status !== paymentStatusFilter) {
+        return false;
+      }
+
+      const placedKey = getIstDateKey(order.placed_at);
+      const placedMs = order.placed_at ? new Date(order.placed_at).getTime() : 0;
+
+      if (datePreset === 'today' && placedKey !== todayKey) return false;
+      if (datePreset === '7d' && placedMs < nowMs - 7 * 24 * 60 * 60 * 1000) return false;
+      if (datePreset === '30d' && placedMs < nowMs - 30 * 24 * 60 * 60 * 1000) return false;
+      if (dateFrom && placedKey && placedKey < dateFrom) return false;
+      if (dateTo && placedKey && placedKey > dateTo) return false;
+
       if (!q) return true;
+      const recipient = extractOrderRecipient(order);
       return (
         order.order_number.toLowerCase().includes(q) ||
         order.customer_name.toLowerCase().includes(q) ||
-        order.customer_phone.toLowerCase().includes(q)
+        order.customer_phone.toLowerCase().includes(q) ||
+        (recipient.recipientName && recipient.recipientName.toLowerCase().includes(q)) ||
+        (recipient.recipientPhone && recipient.recipientPhone.toLowerCase().includes(q))
       );
     });
-  }, [orders, statusFilter, searchTerm]);
+  }, [
+    orders,
+    statusFilter,
+    fulfillmentFilter,
+    paymentStatusFilter,
+    datePreset,
+    dateFrom,
+    dateTo,
+    searchTerm,
+  ]);
+
+  const hasActiveFilters =
+    statusFilter !== 'all' ||
+    fulfillmentFilter !== 'all' ||
+    paymentStatusFilter !== 'all' ||
+    datePreset !== 'all' ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    Boolean(searchTerm.trim());
+
+  const resetFilters = () => {
+    setStatusFilter('all');
+    setFulfillmentFilter('all');
+    setPaymentStatusFilter('all');
+    setDatePreset('all');
+    setDateFrom('');
+    setDateTo('');
+    setSearchTerm('');
+  };
 
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) || null,
@@ -215,22 +345,129 @@ export default function AdminOrdersPage() {
       )}
 
       {/* Filters & Search */}
-      <div className="bg-white border border-gold/35 p-4 space-y-3">
-        <div className="relative">
-          <Search
-            className="w-4 h-4 text-umber-light absolute left-3 top-1/2 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by order number, customer name, or phone…"
-            className="w-full pl-9 pr-3 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
-          />
+      <div className="bg-white border border-gold/35 p-4 space-y-3.5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <div className="relative lg:col-span-5">
+            <Search
+              className="w-4 h-4 text-umber-light absolute left-3 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by order number, customer name, or phone…"
+              className="w-full pl-9 pr-3 py-2 bg-ivory-light border border-gold/40 text-sm text-burgundy rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
+            />
+          </div>
+
+          <div className="lg:col-span-3">
+            <label htmlFor="admin-orders-fulfillment-filter" className="sr-only">
+              Filter by fulfillment
+            </label>
+            <select
+              id="admin-orders-fulfillment-filter"
+              value={fulfillmentFilter}
+              onChange={(e) => setFulfillmentFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-ivory-light border border-gold/40 text-xs sm:text-sm text-burgundy rounded-[2px]"
+            >
+              <option value="all">All Fulfillment Types</option>
+              <option value="delivery">Home Delivery</option>
+              <option value="pickup">Store Pickup</option>
+            </select>
+          </div>
+
+          <div className="lg:col-span-4">
+            <label htmlFor="admin-orders-payment-filter" className="sr-only">
+              Filter by payment status
+            </label>
+            <select
+              id="admin-orders-payment-filter"
+              value={paymentStatusFilter}
+              onChange={(e) => setPaymentStatusFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-ivory-light border border-gold/40 text-xs sm:text-sm text-burgundy rounded-[2px]"
+            >
+              <option value="all">All Payment Statuses</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+              <option value="partially_paid">Partially Paid</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter orders by status">
+        {/* Date Filters */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gold/20">
+          <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-umber-dark font-semibold mr-1">
+            <Calendar className="w-3.5 h-3.5 text-maroon" aria-hidden="true" />
+            <span>Date:</span>
+          </span>
+
+          {[
+            { id: 'all', label: 'All Time' },
+            { id: 'today', label: 'Today' },
+            { id: '7d', label: 'Last 7 Days' },
+            { id: '30d', label: 'Last 30 Days' },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                setDatePreset(preset.id);
+                setDateFrom('');
+                setDateTo('');
+              }}
+              className={`px-2.5 py-1 text-xs font-medium border rounded-[2px] transition-colors ${
+                datePreset === preset.id && !dateFrom && !dateTo
+                  ? 'bg-burgundy text-ivory border-gold/60'
+                  : 'bg-ivory-light text-umber-dark border-gold/35 hover:border-maroon'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+
+          <div className="flex flex-wrap items-center gap-1.5 ml-auto text-xs text-umber">
+            <label htmlFor="admin-date-from" className="text-[11px] text-umber-light">
+              From
+            </label>
+            <input
+              id="admin-date-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setDatePreset('all');
+              }}
+              className="px-2 py-1 bg-ivory-light border border-gold/40 text-xs text-burgundy rounded-[2px]"
+            />
+            <label htmlFor="admin-date-to" className="text-[11px] text-umber-light">
+              To
+            </label>
+            <input
+              id="admin-date-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setDatePreset('all');
+              }}
+              className="px-2 py-1 bg-ivory-light border border-gold/40 text-xs text-burgundy rounded-[2px]"
+            />
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="px-2.5 py-1 text-xs font-medium text-maroon hover:underline"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-gold/20" role="tablist" aria-label="Filter orders by status">
           {STATUS_FILTERS.map((st) => {
             const count = st === 'all' ? orders.length : orders.filter((o) => o.status === st).length;
             const active = statusFilter === st;
@@ -306,6 +543,11 @@ export default function AdminOrdersPage() {
                         <td className="py-3 px-4">
                           <p className="font-medium text-burgundy">{order.customer_name}</p>
                           <p className="text-xs text-umber-light">{order.customer_phone}</p>
+                          {extractOrderRecipient(order).isForSomeoneElse && (
+                            <span className="mt-1 inline-flex px-1.5 py-0.5 text-[10px] font-semibold bg-maroon/10 text-maroon border border-maroon/25 rounded-[2px]">
+                              For Someone Else
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-xs text-umber">
                           {itemCount} {itemCount === 1 ? 'item' : 'items'}
@@ -361,52 +603,122 @@ export default function AdminOrdersPage() {
               </button>
             </div>
 
-            {/* Customer & Fulfillment */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-ivory-light border border-gold/30 space-y-1">
-                <p className="uppercase tracking-[0.14em] text-gold-dark font-semibold">Customer</p>
-                <p className="text-sm font-medium text-burgundy">{selectedOrder.customer_name}</p>
-                <p className="text-umber">{selectedOrder.customer_phone}</p>
-                {selectedOrder.customer_email && (
-                  <p className="text-umber-light break-all">{selectedOrder.customer_email}</p>
-                )}
-              </div>
+            {/* Customer, Recipient & Fulfillment */}
+            {(() => {
+              const recipientInfo = extractOrderRecipient(selectedOrder);
+              const fullAddress = formatFullDeliveryAddress(
+                selectedOrder,
+                recipientInfo.cleanLandmark
+              );
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 bg-ivory-light border border-gold/30 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="uppercase tracking-[0.14em] text-gold-dark font-semibold">
+                        Ordered By
+                      </p>
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border ${
+                          recipientInfo.isForSomeoneElse
+                            ? 'bg-maroon text-ivory border-gold/50'
+                            : 'bg-white text-umber-dark border-gold/35'
+                        }`}
+                      >
+                        {recipientInfo.isForSomeoneElse ? 'For Someone Else' : 'Self Order'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-burgundy">
+                      {selectedOrder.customer_name}
+                    </p>
+                    <p className="text-umber">{selectedOrder.customer_phone}</p>
+                    {selectedOrder.customer_email && (
+                      <p className="text-umber-light break-all">{selectedOrder.customer_email}</p>
+                    )}
 
-              <div className="p-3 bg-ivory-light border border-gold/30 space-y-1">
-                <p className="uppercase tracking-[0.14em] text-gold-dark font-semibold inline-flex items-center gap-1">
-                  {selectedOrder.fulfillment_type === 'pickup' ? (
-                    <Store className="w-3.5 h-3.5 text-maroon" />
-                  ) : (
-                    <Truck className="w-3.5 h-3.5 text-maroon" />
-                  )}
-                  <span>
-                    {selectedOrder.fulfillment_type === 'pickup' ? 'Store Pickup' : 'Home Delivery'}
-                  </span>
-                </p>
-                {selectedOrder.fulfillment_type === 'delivery' ? (
-                  <p className="text-umber leading-relaxed">
-                    <MapPin className="w-3 h-3 inline mr-1 text-maroon" />
-                    {[
-                      selectedOrder.delivery_address_line1,
-                      selectedOrder.delivery_address_line2,
-                      selectedOrder.delivery_landmark,
-                      selectedOrder.delivery_city,
-                      selectedOrder.delivery_state,
-                      selectedOrder.delivery_postal_code,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </p>
-                ) : (
-                  <p className="text-umber">Customer collects from shop counter.</p>
-                )}
-                {selectedOrder.delivery_zones?.name && (
-                  <p className="text-[11px] text-umber-light">
-                    Zone: {selectedOrder.delivery_zones.name}
-                  </p>
-                )}
-              </div>
-            </div>
+                    {selectedOrder.fulfillment_type === 'delivery' && (
+                      <div className="mt-2 pt-2 border-t border-gold/25 space-y-0.5">
+                        <p className="uppercase tracking-[0.14em] text-maroon font-semibold text-[10px]">
+                          Deliver To (Recipient)
+                        </p>
+                        <p className="font-medium text-burgundy">
+                          {recipientInfo.recipientName || selectedOrder.customer_name}
+                        </p>
+                        <p className="text-umber">
+                          {recipientInfo.recipientPhone || selectedOrder.customer_phone}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3 bg-ivory-light border border-gold/30 space-y-1">
+                    <p className="uppercase tracking-[0.14em] text-gold-dark font-semibold inline-flex items-center gap-1">
+                      {selectedOrder.fulfillment_type === 'pickup' ? (
+                        <Store className="w-3.5 h-3.5 text-maroon" />
+                      ) : (
+                        <Truck className="w-3.5 h-3.5 text-maroon" />
+                      )}
+                      <span>
+                        {selectedOrder.fulfillment_type === 'pickup'
+                          ? 'Store Pickup'
+                          : 'Home Delivery'}
+                      </span>
+                    </p>
+                    {selectedOrder.fulfillment_type === 'delivery' ? (
+                      <div className="text-umber leading-relaxed space-y-1">
+                        <p>
+                          <MapPin className="w-3 h-3 inline mr-1 text-maroon" />
+                          {fullAddress}
+                        </p>
+                        {(selectedOrder.delivery_house_flat ||
+                          selectedOrder.delivery_building_name ||
+                          selectedOrder.delivery_street_road ||
+                          selectedOrder.delivery_area_locality) && (
+                          <dl className="pt-1.5 border-t border-gold/20 text-[11px] space-y-0.5 text-umber-light">
+                            {selectedOrder.delivery_house_flat && (
+                              <div>
+                                <span className="font-medium text-burgundy">House/Flat:</span>{' '}
+                                {selectedOrder.delivery_house_flat}
+                              </div>
+                            )}
+                            {selectedOrder.delivery_building_name && (
+                              <div>
+                                <span className="font-medium text-burgundy">Building:</span>{' '}
+                                {selectedOrder.delivery_building_name}
+                              </div>
+                            )}
+                            {selectedOrder.delivery_street_road && (
+                              <div>
+                                <span className="font-medium text-burgundy">Street/Road:</span>{' '}
+                                {selectedOrder.delivery_street_road}
+                              </div>
+                            )}
+                            {selectedOrder.delivery_area_locality && (
+                              <div>
+                                <span className="font-medium text-burgundy">Area/Locality:</span>{' '}
+                                {selectedOrder.delivery_area_locality}
+                              </div>
+                            )}
+                          </dl>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-umber">Customer collects from shop counter.</p>
+                    )}
+                    {selectedOrder.delivery_distance_km !== null &&
+                      selectedOrder.delivery_distance_km !== undefined && (
+                        <p className="text-[11px] text-burgundy font-medium">
+                          Road Distance: {Number(selectedOrder.delivery_distance_km).toFixed(1)} km
+                        </p>
+                      )}
+                    {selectedOrder.delivery_zones?.name && (
+                      <p className="text-[11px] text-umber-light">
+                        Zone: {selectedOrder.delivery_zones.name}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {selectedOrder.special_instructions && (
               <div className="p-3 bg-ivory border border-gold/35 text-xs text-burgundy">

@@ -65,6 +65,8 @@ export default function CheckoutPage({
   const [configRetry, setConfigRetry] = useState(0);
 
   const [fulfillmentType, setFulfillmentType] = useState('delivery');
+  const [isForSomeoneElse, setIsForSomeoneElse] = useState(false);
+  const [showOptionalMap, setShowOptionalMap] = useState(false);
   const [selectedCoords, setSelectedCoords] = useState(null);
   const [deliveryQuote, setDeliveryQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -76,8 +78,12 @@ export default function CheckoutPage({
     customerName: '',
     customerPhone: '',
     customerEmail: '',
-    deliveryAddressLine1: '',
-    deliveryAddressLine2: '',
+    recipientName: '',
+    recipientPhone: '',
+    deliveryHouseFlat: '',
+    deliveryBuildingName: '',
+    deliveryStreetRoad: '',
+    deliveryAreaLocality: '',
     deliveryLandmark: '',
     deliveryCity: '',
     deliveryState: 'Tamil Nadu',
@@ -153,8 +159,10 @@ export default function CheckoutPage({
 
   const addressSearchQuery = useMemo(() => {
     return [
-      form.deliveryAddressLine1,
-      form.deliveryLandmark,
+      form.deliveryHouseFlat,
+      form.deliveryBuildingName,
+      form.deliveryStreetRoad,
+      form.deliveryAreaLocality,
       form.deliveryCity,
       form.deliveryPostalCode,
       form.deliveryState,
@@ -163,8 +171,10 @@ export default function CheckoutPage({
       .filter(Boolean)
       .join(', ');
   }, [
-    form.deliveryAddressLine1,
-    form.deliveryLandmark,
+    form.deliveryHouseFlat,
+    form.deliveryBuildingName,
+    form.deliveryStreetRoad,
+    form.deliveryAreaLocality,
     form.deliveryCity,
     form.deliveryPostalCode,
     form.deliveryState,
@@ -248,15 +258,8 @@ export default function CheckoutPage({
     });
   }, [fulfillmentType, deliveryQuote, subtotalPaise, shopOrigin.maxDeliveryDistanceKm]);
 
-  const estimatedDeliveryFeePaise =
-    fulfillmentType === 'pickup'
-      ? 0
-      : roadEvaluation.serviceable
-        ? roadEvaluation.deliveryFeePaise
-        : null;
-
-  const isDeliveryVerified =
-    fulfillmentType === 'pickup' ||
+  const hasVerifiedRoadQuote =
+    fulfillmentType === 'delivery' &&
     Boolean(
       deliveryQuote &&
         deliveryQuote.verified &&
@@ -276,6 +279,24 @@ export default function CheckoutPage({
     [subtotalPaise, activeFreeDeliveryThresholdPaise]
   );
 
+  const estimatedDeliveryFeePaise = useMemo(() => {
+    if (fulfillmentType === 'pickup') return 0;
+    if (isDeliveryOutOfRange) return null;
+    if (hasVerifiedRoadQuote) return roadEvaluation.deliveryFeePaise;
+    if (freeDeliveryStatus.qualifies) return 0;
+    if (storeSettings?.default_delivery_fee_paise > 0) {
+      return storeSettings.default_delivery_fee_paise;
+    }
+    return 0;
+  }, [
+    fulfillmentType,
+    isDeliveryOutOfRange,
+    hasVerifiedRoadQuote,
+    roadEvaluation.deliveryFeePaise,
+    freeDeliveryStatus.qualifies,
+    storeSettings?.default_delivery_fee_paise,
+  ]);
+
   const estimatedTotalPaise =
     estimatedDeliveryFeePaise !== null ? subtotalPaise + estimatedDeliveryFeePaise : subtotalPaise;
   const belowMinOrder = effectiveMinOrderPaise > 0 && subtotalPaise < effectiveMinOrderPaise;
@@ -287,16 +308,63 @@ export default function CheckoutPage({
 
   const handleFieldChange = (field) => (e) => {
     const value = e.target.value;
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (fieldErrors[field]) {
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      // When ordering for self, keep recipient name & phone in sync automatically
+      // unless the customer explicitly edits recipient fields separately.
+      if (!isForSomeoneElse) {
+        if (field === 'customerName' && prev.recipientName === prev.customerName) {
+          next.recipientName = value;
+        }
+        if (field === 'customerPhone' && prev.recipientPhone === prev.customerPhone) {
+          next.recipientPhone = value;
+        }
+      }
+      return next;
+    });
+    setFieldErrors((prev) => {
+      const clearRecipientName = !isForSomeoneElse && field === 'customerName' && prev.recipientName;
+      const clearRecipientPhone = !isForSomeoneElse && field === 'customerPhone' && prev.recipientPhone;
+      if (!prev[field] && !clearRecipientName && !clearRecipientPhone) return prev;
+      const next = { ...prev };
+      delete next[field];
+      if (clearRecipientName) delete next.recipientName;
+      if (clearRecipientPhone) delete next.recipientPhone;
+      return next;
+    });
+    if (submitError) setSubmitError('');
+    if (testValidationPassed) setTestValidationPassed(false);
+  };
+
+  const handleToggleForSomeoneElse = (checked) => {
+    setIsForSomeoneElse(checked);
+    setSubmitError('');
+    if (checked) {
+      // Clear recipient details and any GPS-based pin so the delivery belongs
+      // strictly to the recipient rather than the customer's own location.
+      setForm((prev) => ({
+        ...prev,
+        recipientName: '',
+        recipientPhone: '',
+      }));
+      if (selectedCoords?.source === 'gps') {
+        setSelectedCoords(null);
+        setDeliveryQuote(null);
+        setQuoteError('');
+      }
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        recipientName: prev.customerName,
+        recipientPhone: prev.customerPhone,
+      }));
       setFieldErrors((prev) => {
         const next = { ...prev };
-        delete next[field];
+        delete next.recipientName;
+        delete next.recipientPhone;
         return next;
       });
     }
-    if (submitError) setSubmitError('');
-    if (testValidationPassed) setTestValidationPassed(false);
   };
 
   const FIELD_INPUT_IDS = {
@@ -304,8 +372,14 @@ export default function CheckoutPage({
     customerName: 'checkout-name',
     customerPhone: 'checkout-phone',
     customerEmail: 'checkout-email',
-    deliveryAddressLine1: 'checkout-addr1',
+    recipientName: 'checkout-recipient-name',
+    recipientPhone: 'checkout-recipient-phone',
+    deliveryHouseFlat: 'checkout-house-flat',
+    deliveryBuildingName: 'checkout-building-name',
+    deliveryStreetRoad: 'checkout-street-road',
+    deliveryAreaLocality: 'checkout-area-locality',
     deliveryCity: 'checkout-city',
+    deliveryState: 'checkout-state',
     deliveryPostalCode: 'checkout-postal',
     specialInstructions: 'checkout-instructions',
   };
@@ -316,21 +390,16 @@ export default function CheckoutPage({
     const phoneDigits = form.customerPhone.replace(/\D/g, '');
     const email = form.customerEmail.trim();
 
-    if (fulfillmentType === 'delivery') {
-      if (isDeliveryOutOfRange) {
-        errors.deliveryLocation =
-          deliveryQuote?.reason ||
-          `Delivery is unavailable beyond ${shopOrigin.maxDeliveryDistanceKm} km. Please select Store Pickup or a closer address.`;
-      } else if (!isDeliveryVerified) {
-        errors.deliveryLocation =
-          quoteError ||
-          'Please select your delivery location on the map (or locate your typed address) to verify road distance before placing your order.';
-      }
+    if (fulfillmentType === 'delivery' && isDeliveryOutOfRange) {
+      errors.deliveryLocation =
+        deliveryQuote?.reason ||
+        `Delivery is unavailable beyond ${shopOrigin.maxDeliveryDistanceKm} km. Please select Store Pickup or a closer address.`;
     }
+
     if (name.length < 2) {
       errors.customerName = 'Please enter your full name.';
     }
-    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+    if (!/^(?:91)?[6-9]\d{9}$/.test(phoneDigits) && (phoneDigits.length !== 10 || !/^\d{10}$/.test(phoneDigits))) {
       errors.customerPhone = 'Please enter a valid 10-digit mobile number.';
     }
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
@@ -338,20 +407,43 @@ export default function CheckoutPage({
     }
 
     if (fulfillmentType === 'delivery') {
-      if (form.deliveryAddressLine1.trim().length < 5) {
-        errors.deliveryAddressLine1 = 'Please enter your street address / door number.';
+      const effectiveRecipientName = (form.recipientName || (!isForSomeoneElse ? form.customerName : '')).trim();
+      const effectiveRecipientPhoneDigits = (
+        form.recipientPhone || (!isForSomeoneElse ? form.customerPhone : '')
+      ).replace(/\D/g, '');
+
+      if (effectiveRecipientName.length < 2) {
+        errors.recipientName = "Please enter the recipient's full name.";
       }
-      if (!form.deliveryCity.trim()) {
-        errors.deliveryCity = 'Please enter your city or town.';
+      if (
+        !/^(?:91)?[6-9]\d{9}$/.test(effectiveRecipientPhoneDigits) &&
+        (effectiveRecipientPhoneDigits.length !== 10 || !/^\d{10}$/.test(effectiveRecipientPhoneDigits))
+      ) {
+        errors.recipientPhone = "Please enter a valid 10-digit recipient mobile number.";
+      }
+      if (!form.deliveryHouseFlat.trim()) {
+        errors.deliveryHouseFlat = 'Please enter the House / Flat number.';
+      }
+      if (form.deliveryStreetRoad.trim().length < 2) {
+        errors.deliveryStreetRoad = 'Please enter the Street / Road name.';
+      }
+      if (form.deliveryAreaLocality.trim().length < 2) {
+        errors.deliveryAreaLocality = 'Please enter the Area / Sector / Locality.';
+      }
+      if (form.deliveryCity.trim().length < 2) {
+        errors.deliveryCity = 'Please enter the City.';
+      }
+      if (form.deliveryState.trim().length < 2) {
+        errors.deliveryState = 'Please enter the State.';
       }
       const pin = form.deliveryPostalCode.trim();
-      if (pin && !/^\d{6}$/.test(pin)) {
-        errors.deliveryPostalCode = 'PIN code must be 6 digits.';
+      if (!/^\d{6}$/.test(pin)) {
+        errors.deliveryPostalCode = 'Please enter a valid 6-digit PIN code.';
       }
     }
 
     if (form.specialInstructions.trim().length > 500) {
-      errors.specialInstructions = 'Order instructions must be 500 characters or fewer.';
+      errors.specialInstructions = 'Delivery instructions must be 500 characters or fewer.';
     }
 
     setFieldErrors(errors);
@@ -452,6 +544,23 @@ export default function CheckoutPage({
     setSubmitting(true);
 
     try {
+      const effectiveRecipientName =
+        fulfillmentType === 'delivery'
+          ? (form.recipientName || (!isForSomeoneElse ? form.customerName : '')).trim()
+          : '';
+      const effectiveRecipientPhone =
+        fulfillmentType === 'delivery'
+          ? (form.recipientPhone || (!isForSomeoneElse ? form.customerPhone : '')).trim()
+          : '';
+
+      const composedLine1 = [
+        form.deliveryHouseFlat.trim(),
+        form.deliveryBuildingName.trim(),
+        form.deliveryStreetRoad.trim(),
+      ]
+        .filter(Boolean)
+        .join(', ');
+
       const serverConfirmation = await placeCustomerOrder({
         idempotencyKey: idempotencyKeyRef.current,
         fulfillmentType,
@@ -460,12 +569,21 @@ export default function CheckoutPage({
             ? deliveryQuote?.deliveryZoneId || matchedZone?.id || null
             : null,
         deliveryQuoteId:
-          fulfillmentType === 'delivery' ? deliveryQuote?.quoteId || null : null,
+          fulfillmentType === 'delivery' && hasVerifiedRoadQuote
+            ? deliveryQuote?.quoteId || null
+            : null,
         customerName: form.customerName,
         customerPhone: form.customerPhone,
         customerEmail: form.customerEmail,
-        deliveryAddressLine1: form.deliveryAddressLine1,
-        deliveryAddressLine2: form.deliveryAddressLine2,
+        isForSomeoneElse: fulfillmentType === 'delivery' ? isForSomeoneElse : false,
+        recipientName: effectiveRecipientName,
+        recipientPhone: effectiveRecipientPhone,
+        deliveryHouseFlat: form.deliveryHouseFlat,
+        deliveryBuildingName: form.deliveryBuildingName,
+        deliveryStreetRoad: form.deliveryStreetRoad,
+        deliveryAreaLocality: form.deliveryAreaLocality,
+        deliveryAddressLine1: composedLine1,
+        deliveryAddressLine2: form.deliveryAreaLocality,
         deliveryLandmark: form.deliveryLandmark,
         deliveryCity: form.deliveryCity,
         deliveryState: form.deliveryState,
@@ -481,12 +599,14 @@ export default function CheckoutPage({
         customer_name: form.customerName.trim(),
         customer_phone: form.customerPhone.trim(),
         customer_email: form.customerEmail.trim() || null,
+        is_for_someone_else: fulfillmentType === 'delivery' ? isForSomeoneElse : false,
+        recipient_name: fulfillmentType === 'delivery' ? effectiveRecipientName : null,
+        recipient_phone: fulfillmentType === 'delivery' ? effectiveRecipientPhone : null,
         delivery_address_summary:
           fulfillmentType === 'delivery'
             ? [
-                form.deliveryAddressLine1.trim(),
-                form.deliveryAddressLine2.trim(),
-                form.deliveryLandmark.trim(),
+                composedLine1,
+                form.deliveryAreaLocality.trim(),
                 [form.deliveryCity.trim(), form.deliveryState.trim(), form.deliveryPostalCode.trim()]
                   .filter(Boolean)
                   .join(', '),
@@ -724,53 +844,78 @@ export default function CheckoutPage({
                     </button>
                   </div>
 
-                  {/* Road-Distance Location Picker when Delivery is chosen */}
+                  {/* Delivery Policy Summary & Optional Map Picker when Home Delivery is chosen */}
                   {fulfillmentType === 'delivery' && (
                     <>
-                      <DeliveryLocationPicker
-                        shopOrigin={shopOrigin}
-                        addressQuery={addressSearchQuery}
-                        selectedCoords={selectedCoords}
-                        onSelectCoords={(coords) => {
-                          setSelectedCoords(coords);
-                          setSubmitError('');
-                          if (fieldErrors.deliveryLocation) {
-                            setFieldErrors((prev) => {
-                              const next = { ...prev };
-                              delete next.deliveryLocation;
-                              return next;
-                            });
-                          }
-                        }}
-                        onAddressDetected={(rev) => {
-                          setForm((prev) => ({
-                            ...prev,
-                            deliveryCity: prev.deliveryCity || rev.city || '',
-                            deliveryPostalCode: prev.deliveryPostalCode || rev.postalCode || '',
-                          }));
-                        }}
-                        quote={deliveryQuote}
-                        quoteLoading={quoteLoading}
-                        quoteError={quoteError}
-                        onRetryQuote={() => setQuoteRetry((r) => r + 1)}
-                        onSwitchToPickup={() => {
-                          setFulfillmentType('pickup');
-                          setSubmitError('');
-                        }}
-                        subtotalPaise={subtotalPaise}
-                      />
-
-                      {fieldErrors.deliveryLocation && (
-                        <p className="mt-2 text-xs text-maroon">{fieldErrors.deliveryLocation}</p>
-                      )}
-
                       <DeliveryPolicyCard
                         variant="compact"
                         subtotalPaise={subtotalPaise}
                         thresholdPaise={activeFreeDeliveryThresholdPaise}
                         maxDistanceKm={shopOrigin.maxDeliveryDistanceKm}
-                        className="mt-4"
+                        className="mt-5"
                       />
+
+                      <div className="mt-4">
+                        <button
+                          type="button"
+                          onClick={() => setShowOptionalMap((v) => !v)}
+                          aria-expanded={showOptionalMap}
+                          className="inline-flex items-center gap-2 text-xs font-semibold text-maroon hover:text-burgundy underline underline-offset-4"
+                        >
+                          <MapPin className="w-3.5 h-3.5 text-gold-dark" aria-hidden="true" />
+                          <span>
+                            {showOptionalMap
+                              ? 'Hide Optional Map / Current Location Picker'
+                              : 'Optional: Use Map Pin or Current Location to Check Road Distance'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {showOptionalMap && (
+                        <DeliveryLocationPicker
+                          shopOrigin={shopOrigin}
+                          addressQuery={addressSearchQuery}
+                          isForSomeoneElse={isForSomeoneElse}
+                          selectedCoords={selectedCoords}
+                          onSelectCoords={(coords) => {
+                            setSelectedCoords(coords);
+                            setSubmitError('');
+                            if (fieldErrors.deliveryLocation) {
+                              setFieldErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.deliveryLocation;
+                                return next;
+                              });
+                            }
+                          }}
+                          onAddressDetected={(rev) => {
+                            // Convenience pre-fill for empty fields only; every field stays editable
+                            setForm((prev) => ({
+                              ...prev,
+                              deliveryHouseFlat: prev.deliveryHouseFlat || rev.houseNumber || '',
+                              deliveryStreetRoad: prev.deliveryStreetRoad || rev.road || '',
+                              deliveryAreaLocality:
+                                prev.deliveryAreaLocality || rev.areaLocality || '',
+                              deliveryCity: prev.deliveryCity || rev.city || '',
+                              deliveryState: prev.deliveryState || rev.state || 'Tamil Nadu',
+                              deliveryPostalCode: prev.deliveryPostalCode || rev.postalCode || '',
+                            }));
+                          }}
+                          quote={deliveryQuote}
+                          quoteLoading={quoteLoading}
+                          quoteError={quoteError}
+                          onRetryQuote={() => setQuoteRetry((r) => r + 1)}
+                          onSwitchToPickup={() => {
+                            setFulfillmentType('pickup');
+                            setSubmitError('');
+                          }}
+                          subtotalPaise={subtotalPaise}
+                        />
+                      )}
+
+                      {fieldErrors.deliveryLocation && (
+                        <p className="mt-2 text-xs text-maroon">{fieldErrors.deliveryLocation}</p>
+                      )}
                     </>
                   )}
 
@@ -868,63 +1013,176 @@ export default function CheckoutPage({
 
                     {fulfillmentType === 'delivery' && (
                       <>
-                        <div className="sm:col-span-2">
+                        {/* Ordering for someone else toggle */}
+                        <div className="sm:col-span-2 pt-3 mt-1 border-t border-gold/25">
                           <label
-                            htmlFor="checkout-addr1"
+                            htmlFor="checkout-for-someone-else"
+                            className="flex items-start gap-3 p-3.5 bg-ivory-light border border-gold/40 cursor-pointer rounded-[2px] hover:border-maroon transition-colors"
+                          >
+                            <input
+                              id="checkout-for-someone-else"
+                              type="checkbox"
+                              checked={isForSomeoneElse}
+                              onChange={(e) => handleToggleForSomeoneElse(e.target.checked)}
+                              className="mt-0.5 h-4 w-4 accent-maroon rounded-[2px]"
+                            />
+                            <div>
+                              <span className="block text-sm font-semibold text-burgundy">
+                                I&apos;m ordering for someone else
+                              </span>
+                              <span className="block text-xs text-umber mt-0.5">
+                                Enter the recipient&apos;s name, mobile number, and full delivery
+                                address below. Your contact details above stay saved as the person
+                                placing the order.
+                              </span>
+                            </div>
+                          </label>
+                        </div>
+
+                        <div className="sm:col-span-2 pt-1">
+                          <h3 className="font-display text-lg font-semibold text-burgundy">
+                            {isForSomeoneElse
+                              ? 'Recipient & Delivery Address'
+                              : 'Delivery Address Details'}
+                          </h3>
+                          <p className="text-xs text-umber mt-0.5">
+                            Type all delivery details manually below. Location sharing is never
+                            required.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="checkout-recipient-name"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            Delivery Address (Door No. &amp; Street) *
+                            Recipient&apos;s Full Name *
                           </label>
                           <input
-                            id="checkout-addr1"
+                            id="checkout-recipient-name"
                             type="text"
-                            autoComplete="address-line1"
                             required
-                            value={form.deliveryAddressLine1}
-                            onChange={handleFieldChange('deliveryAddressLine1')}
-                            placeholder="Door no., street name, area"
+                            value={form.recipientName}
+                            onChange={handleFieldChange('recipientName')}
+                            placeholder={
+                              isForSomeoneElse
+                                ? "Enter recipient's full name"
+                                : 'Full name of person receiving delivery'
+                            }
                             className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
                           />
-                          {fieldErrors.deliveryAddressLine1 && (
+                          {fieldErrors.recipientName && (
+                            <p className="mt-1 text-xs text-maroon">{fieldErrors.recipientName}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="checkout-recipient-phone"
+                            className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
+                          >
+                            Recipient&apos;s Mobile Number *
+                          </label>
+                          <input
+                            id="checkout-recipient-phone"
+                            type="tel"
+                            required
+                            value={form.recipientPhone}
+                            onChange={handleFieldChange('recipientPhone')}
+                            placeholder="10-digit recipient mobile number"
+                            className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
+                          />
+                          {fieldErrors.recipientPhone && (
+                            <p className="mt-1 text-xs text-maroon">{fieldErrors.recipientPhone}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="checkout-house-flat"
+                            className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
+                          >
+                            House / Flat Number *
+                          </label>
+                          <input
+                            id="checkout-house-flat"
+                            type="text"
+                            required
+                            value={form.deliveryHouseFlat}
+                            onChange={handleFieldChange('deliveryHouseFlat')}
+                            placeholder="e.g. No. 14 / Flat 3B"
+                            className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
+                          />
+                          {fieldErrors.deliveryHouseFlat && (
                             <p className="mt-1 text-xs text-maroon">
-                              {fieldErrors.deliveryAddressLine1}
+                              {fieldErrors.deliveryHouseFlat}
                             </p>
                           )}
                         </div>
 
                         <div>
                           <label
-                            htmlFor="checkout-addr2"
+                            htmlFor="checkout-building-name"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            Apartment / Floor (Optional)
+                            Building / Apartment Name
                           </label>
                           <input
-                            id="checkout-addr2"
+                            id="checkout-building-name"
                             type="text"
-                            autoComplete="address-line2"
-                            value={form.deliveryAddressLine2}
-                            onChange={handleFieldChange('deliveryAddressLine2')}
-                            placeholder="Flat, building name"
+                            value={form.deliveryBuildingName}
+                            onChange={handleFieldChange('deliveryBuildingName')}
+                            placeholder="Apartment, complex, or house name"
                             className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
                           />
                         </div>
 
-                        <div>
+                        <div className="sm:col-span-2">
                           <label
-                            htmlFor="checkout-landmark"
+                            htmlFor="checkout-street-road"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            Landmark (Optional)
+                            Street / Road *
                           </label>
                           <input
-                            id="checkout-landmark"
+                            id="checkout-street-road"
                             type="text"
-                            value={form.deliveryLandmark}
-                            onChange={handleFieldChange('deliveryLandmark')}
-                            placeholder="Near temple, bus stand, etc."
+                            autoComplete="address-line1"
+                            required
+                            value={form.deliveryStreetRoad}
+                            onChange={handleFieldChange('deliveryStreetRoad')}
+                            placeholder="Street name or main road"
                             className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
                           />
+                          {fieldErrors.deliveryStreetRoad && (
+                            <p className="mt-1 text-xs text-maroon">
+                              {fieldErrors.deliveryStreetRoad}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="checkout-area-locality"
+                            className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
+                          >
+                            Area / Sector / Locality *
+                          </label>
+                          <input
+                            id="checkout-area-locality"
+                            type="text"
+                            autoComplete="address-line2"
+                            required
+                            value={form.deliveryAreaLocality}
+                            onChange={handleFieldChange('deliveryAreaLocality')}
+                            placeholder="Area, colony, sector, or locality"
+                            className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
+                          />
+                          {fieldErrors.deliveryAreaLocality && (
+                            <p className="mt-1 text-xs text-maroon">
+                              {fieldErrors.deliveryAreaLocality}
+                            </p>
+                          )}
                         </div>
 
                         <div>
@@ -932,7 +1190,7 @@ export default function CheckoutPage({
                             htmlFor="checkout-city"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            City / Town *
+                            City *
                           </label>
                           <input
                             id="checkout-city"
@@ -951,10 +1209,32 @@ export default function CheckoutPage({
 
                         <div>
                           <label
+                            htmlFor="checkout-state"
+                            className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
+                          >
+                            State *
+                          </label>
+                          <input
+                            id="checkout-state"
+                            type="text"
+                            autoComplete="address-level1"
+                            required
+                            value={form.deliveryState}
+                            onChange={handleFieldChange('deliveryState')}
+                            placeholder="State"
+                            className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
+                          />
+                          {fieldErrors.deliveryState && (
+                            <p className="mt-1 text-xs text-maroon">{fieldErrors.deliveryState}</p>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
                             htmlFor="checkout-postal"
                             className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                           >
-                            PIN Code (Optional)
+                            PIN Code *
                           </label>
                           <input
                             id="checkout-postal"
@@ -962,9 +1242,10 @@ export default function CheckoutPage({
                             inputMode="numeric"
                             maxLength={6}
                             autoComplete="postal-code"
+                            required
                             value={form.deliveryPostalCode}
                             onChange={handleFieldChange('deliveryPostalCode')}
-                            placeholder="6-digit PIN code"
+                            placeholder="6-digit PIN code (e.g. 626101)"
                             className="w-full px-4 py-2.5 bg-ivory-light border border-gold/40 text-burgundy text-sm rounded-[2px] focus:outline-none focus:ring-2 focus:ring-gold"
                           />
                           {fieldErrors.deliveryPostalCode && (
@@ -1002,7 +1283,9 @@ export default function CheckoutPage({
                         htmlFor="checkout-instructions"
                         className="block text-xs uppercase tracking-[0.16em] text-umber-dark font-semibold mb-1.5"
                       >
-                        Order Instructions (Optional)
+                        {fulfillmentType === 'delivery'
+                          ? 'Delivery Instructions (Optional)'
+                          : 'Order Instructions (Optional)'}
                       </label>
                       <textarea
                         id="checkout-instructions"
@@ -1022,7 +1305,7 @@ export default function CheckoutPage({
                   </div>
                 </div>
 
-                {/* 3. Provisional Payment Method */}
+                {/* 3. Payment Method Selection */}
                 <div className="bg-white border border-gold/35 shadow-sm p-6 sm:p-8">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-xl sm:text-2xl font-semibold text-burgundy">
@@ -1033,23 +1316,66 @@ export default function CheckoutPage({
                     </span>
                   </div>
 
-                  <div className="mt-4 p-4 bg-ivory-light border border-gold/35 flex items-start gap-3">
-                    <CheckCircle2
-                      className="w-5 h-5 text-maroon shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <p className="font-display text-lg font-semibold text-burgundy">
-                        {provisionalPayment.label}
-                      </p>
-                      <p className="mt-1 text-xs sm:text-sm text-umber leading-relaxed">
-                        {provisionalPayment.description}
-                      </p>
-                      <p className="mt-2 text-[11px] text-umber-light">
-                        Online card/UPI checkout is not enabled yet. Your order will be recorded as{' '}
-                        <strong className="text-burgundy">Unpaid</strong> and settled upon{' '}
-                        {fulfillmentType === 'pickup' ? 'collection at the counter' : 'delivery'}.
-                      </p>
+                  <div
+                    className="mt-4 space-y-3"
+                    role="radiogroup"
+                    aria-label="Available payment methods"
+                  >
+                    <label className="flex items-start gap-3 p-4 bg-ivory-light border-2 border-maroon cursor-pointer rounded-[2px]">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value={provisionalPayment.code}
+                        checked
+                        readOnly
+                        className="mt-1 accent-maroon"
+                      />
+                      <div className="flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-display text-lg font-semibold text-burgundy">
+                            {provisionalPayment.label}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-maroon">
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Available</span>
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm text-umber leading-relaxed">
+                          {provisionalPayment.description}
+                        </p>
+                        <p className="mt-2 text-[11px] text-umber-light">
+                          Your order is saved securely in our system as{' '}
+                          <strong className="text-burgundy">Unpaid</strong> and settled upon{' '}
+                          {fulfillmentType === 'pickup' ? 'collection at the counter' : 'delivery'}.
+                        </p>
+                      </div>
+                    </label>
+
+                    <div
+                      aria-disabled="true"
+                      className="flex items-start gap-3 p-4 bg-ivory/40 border border-gold/25 opacity-65 rounded-[2px]"
+                    >
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="online"
+                        disabled
+                        className="mt-1"
+                      />
+                      <div className="flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-display text-base font-semibold text-umber-dark">
+                            Online UPI / Card Payment
+                          </span>
+                          <span className="text-[10px] uppercase tracking-[0.14em] text-umber-light font-semibold">
+                            Coming Soon
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-umber-light">
+                          Instant online gateway payments will be enabled once payment gateway
+                          verification is activated by the store.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1126,20 +1452,20 @@ export default function CheckoutPage({
                           <span className="text-xs font-semibold text-maroon">
                             Unavailable (&gt; {shopOrigin.maxDeliveryDistanceKm} km)
                           </span>
-                        ) : !isDeliveryVerified ? (
-                          <span className="text-xs text-umber-light">Select location on map</span>
-                        ) : estimatedDeliveryFeePaise === 0 ? (
+                        ) : freeDeliveryStatus.qualifies ? (
                           <span className="text-maroon font-semibold">
                             FREE
-                            {freeDeliveryStatus.qualifies && (
-                              <span className="block text-[10px] font-normal text-umber-light">
-                                Order above{' '}
-                                {formatPricePaise(activeFreeDeliveryThresholdPaise) || '₹1,000'}
-                              </span>
-                            )}
+                            <span className="block text-[10px] font-normal text-umber-light">
+                              Order above{' '}
+                              {formatPricePaise(activeFreeDeliveryThresholdPaise) || '₹1,000'}
+                            </span>
                           </span>
-                        ) : (
+                        ) : hasVerifiedRoadQuote ? (
                           formatPricePaise(estimatedDeliveryFeePaise)
+                        ) : estimatedDeliveryFeePaise > 0 ? (
+                          formatPricePaise(estimatedDeliveryFeePaise)
+                        ) : (
+                          <span className="text-xs text-umber-light">₹20 – ₹50 (by distance)</span>
                         )}
                       </dd>
                     </div>
@@ -1214,7 +1540,7 @@ export default function CheckoutPage({
                       !isAcceptingOrders ||
                       belowMinOrder ||
                       quoteLoading ||
-                      !isDeliveryVerified
+                      isDeliveryOutOfRange
                     }
                     className={`${
                       hasProvisionalTestItems ? 'mt-3' : 'mt-6'
@@ -1239,8 +1565,6 @@ export default function CheckoutPage({
                       </>
                     ) : isDeliveryOutOfRange ? (
                       <span>Delivery Unavailable Beyond {shopOrigin.maxDeliveryDistanceKm} km</span>
-                    ) : !isDeliveryVerified ? (
-                      <span>Verify Delivery Location to Continue</span>
                     ) : (
                       <span>Place Order — {formatPricePaise(estimatedTotalPaise)}</span>
                     )}

@@ -106,7 +106,11 @@ export async function handleGeocodeRequest(req, res, env = process.env) {
         latitude,
         longitude,
         displayName: data?.display_name || '',
+        houseNumber: addr.house_number || '',
+        road: addr.road || addr.pedestrian || '',
+        areaLocality: addr.suburb || addr.neighbourhood || addr.quarter || addr.hamlet || '',
         city: addr.city || addr.town || addr.village || addr.county || '',
+        state: addr.state || '',
         postalCode: typeof addr.postcode === 'string' ? addr.postcode.replace(/\D/g, '').slice(0, 6) : '',
       });
     }
