@@ -21,6 +21,11 @@ import {
   isProvisionalTestVariant,
   productHasProvisionalTestVariants,
 } from '../lib/catalogService';
+import {
+  formatKgFromGrams,
+  getAvailableStockGrams,
+  getVariantMaxOrderablePacks,
+} from '../lib/inventoryUtils';
 import { buildProductWhatsAppUrl } from '../config/siteConfig';
 import { CornerFlourish, SectionDivider } from './Ornament';
 import DeliveryPolicyCard from './DeliveryPolicyCard';
@@ -117,16 +122,13 @@ export default function ProductDetails({
     allVariants[0] ||
     null;
 
-  const isSelectedVariantOrderable = Boolean(
-    selectedVariant &&
-      selectedVariant.is_available &&
-      (selectedVariant.stock_quantity === null || selectedVariant.stock_quantity > 0)
-  );
-
-  const maxOrderableQty =
-    selectedVariant?.stock_quantity !== null && Number.isFinite(selectedVariant?.stock_quantity)
-      ? Math.min(100, Math.max(1, selectedVariant.stock_quantity))
-      : 100;
+  const isProductOutOfStock = Boolean(product?.isOutOfStock || !product?.isAvailable);
+  const selectedVariantMaxPacks =
+    product && selectedVariant && !isProductOutOfStock
+      ? getVariantMaxOrderablePacks(product, selectedVariant, 0)
+      : 0;
+  const isSelectedVariantOrderable = Boolean(selectedVariant && selectedVariantMaxPacks > 0);
+  const maxOrderableQty = Math.max(1, selectedVariantMaxPacks);
 
   useEffect(() => {
     setQuantity((prev) => Math.min(maxOrderableQty, Math.max(1, prev)));
@@ -316,6 +318,14 @@ export default function ProductDetails({
                     ) : (
                       <ProductImagePlaceholder productName={product.name} size="detail" />
                     )}
+                    {isProductOutOfStock && (
+                      <span
+                        data-testid="product-detail-out-of-stock-badge"
+                        className="absolute top-3 right-3 z-20 px-3 py-1 bg-maroon text-ivory text-xs uppercase tracking-[0.16em] font-semibold border border-gold/60 shadow-sm"
+                      >
+                        Out of Stock
+                      </span>
+                    )}
                   </div>
 
                   {images.length > 1 && (
@@ -422,11 +432,21 @@ export default function ProductDetails({
 
                     {selectedVariant && (
                       <p className="mt-2 text-xs text-umber">
-                        {!isSelectedVariantOrderable
-                          ? 'Currently out of stock for this pack size.'
-                          : selectedVariant.stock_quantity !== null
-                            ? `In stock (${selectedVariant.stock_quantity} available)`
-                            : 'Freshly prepared to order in traditional batches.'}
+                        {isProductOutOfStock ? (
+                          <strong className="text-maroon">
+                            Out of Stock — currently unavailable for online ordering.
+                          </strong>
+                        ) : !isSelectedVariantOrderable ? (
+                          <strong className="text-maroon">
+                            Currently out of stock for this pack size.
+                          </strong>
+                        ) : product.inventoryTracked ? (
+                          `In stock (${formatKgFromGrams(getAvailableStockGrams(product))} available)`
+                        ) : selectedVariant.stock_quantity !== null ? (
+                          `In stock (${selectedVariant.stock_quantity} available)`
+                        ) : (
+                          'Freshly prepared to order in traditional batches.'
+                        )}
                       </p>
                     )}
                   </div>
@@ -446,8 +466,8 @@ export default function ProductDetails({
                         {allVariants.map((variant) => {
                           const isSelected = selectedVariant?.id === variant.id;
                           const isAvailable =
-                            variant.is_available &&
-                            (variant.stock_quantity === null || variant.stock_quantity > 0);
+                            !isProductOutOfStock &&
+                            getVariantMaxOrderablePacks(product, variant, 0) > 0;
                           const priceText = formatPricePaise(variant.price_paise);
 
                           return (

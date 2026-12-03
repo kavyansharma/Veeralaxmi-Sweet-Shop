@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatPricePaise, formatWeightGrams } from '../lib/catalogService';
+import { formatKgFromGrams } from '../lib/inventoryUtils';
 import { useAdminAuth } from './AdminAuthContext';
 import {
   appendOrderAdminNote,
@@ -261,10 +262,24 @@ export default function AdminOrdersPage() {
     setUpdatingStatus(true);
     setError('');
     try {
-      await updateOrderStatus(order.id, nextStatus, reason);
-      setFeedback(
-        `Order ${order.order_number} updated to "${STATUS_LABELS[nextStatus] || nextStatus}".`
-      );
+      const updated = await updateOrderStatus(order.id, nextStatus, reason);
+      if (updated?.already_in_status) {
+        setFeedback(
+          `Order ${order.order_number} is already "${STATUS_LABELS[nextStatus] || nextStatus}". No duplicate stock change occurred.`
+        );
+      } else if (nextStatus === 'completed') {
+        setFeedback(
+          `Order ${order.order_number} marked Completed. Ordered sweet weights have been deducted from physical inventory.`
+        );
+      } else if (nextStatus === 'cancelled') {
+        setFeedback(
+          `Order ${order.order_number} cancelled. Any allocated sweet inventory has been released back to available stock.`
+        );
+      } else {
+        setFeedback(
+          `Order ${order.order_number} updated to "${STATUS_LABELS[nextStatus] || nextStatus}".`
+        );
+      }
       setShowCancelForm(false);
       setCancelReason('');
       await loadOrders();
@@ -728,11 +743,29 @@ export default function AdminOrdersPage() {
 
             {/* Read-only Historical Line Items & Totals */}
             <div className="border border-gold/30">
-              <div className="px-3.5 py-2.5 bg-ivory border-b border-gold/25 flex items-center justify-between">
-                <span className="text-xs uppercase tracking-[0.14em] text-burgundy font-semibold">
-                  Ordered Items (Immutable Snapshot)
-                </span>
+              <div className="px-3.5 py-2.5 bg-ivory border-b border-gold/25 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs uppercase tracking-[0.14em] text-burgundy font-semibold">
+                    Ordered Items (Immutable Snapshot)
+                  </span>
+                  {selectedOrder.inventory_status && selectedOrder.inventory_status !== 'none' && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-semibold border rounded-[2px] bg-white border-gold/45 text-burgundy">
+                      {selectedOrder.inventory_status === 'deducted'
+                        ? 'Stock Deducted'
+                        : selectedOrder.inventory_status === 'allocated'
+                          ? 'Stock Allocated'
+                          : 'Allocation Released'}
+                    </span>
+                  )}
+                </div>
                 <span className="text-[11px] text-umber-light capitalize">
+                  {formatKgFromGrams(
+                    (selectedOrder.order_items || []).reduce(
+                      (sum, i) => sum + (Number(i.weight_grams_snapshot) || 0) * (Number(i.quantity) || 0),
+                      0
+                    )
+                  )}{' '}
+                  total ·{' '}
                   {formatPaymentMethod(
                     selectedOrder.payment_method_preference,
                     selectedOrder.fulfillment_type
@@ -866,10 +899,11 @@ export default function AdminOrdersPage() {
                           placeholder="e.g. Customer requested cancellation"
                           className="w-full px-3 py-1.5 bg-white border border-maroon/35 text-xs text-burgundy rounded-[2px]"
                         />
-                        {selectedOrder.stock_reserved && (
+                        {(selectedOrder.stock_reserved ||
+                          selectedOrder.inventory_status === 'allocated') && (
                           <p className="text-[11px] text-umber">
-                            Note: Tracked stock restocking is server-managed. Verify variant stock
-                            counts if any item used tracked inventory.
+                            Cancelling this order will automatically release its allocated weight
+                            back to available inventory and record a cancellation release entry.
                           </p>
                         )}
                         <div className="flex gap-2">

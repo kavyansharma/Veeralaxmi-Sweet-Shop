@@ -622,8 +622,12 @@ export default function CheckoutPage({
 
       clearCart();
       idempotencyKeyRef.current = generateIdempotencyKey();
+      refetchCatalog();
       onOrderConfirmed(confirmationPayload);
     } catch (err) {
+      if (/stock|out of stock/i.test(err?.message || '')) {
+        refetchCatalog();
+      }
       setSubmitError(
         err?.message || 'We could not place your order right now. Please verify your details and try again.'
       );

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Boxes,
   ExternalLink,
   LayoutDashboard,
   LogOut,
@@ -16,6 +17,7 @@ import { useAdminAuth } from './AdminAuthContext';
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
   { id: 'orders', label: 'Orders', path: '/admin/orders', icon: ShoppingBag },
+  { id: 'inventory', label: 'Inventory', path: '/admin/inventory', icon: Boxes },
   { id: 'products', label: 'Products & Pricing', path: '/admin/products', icon: Package },
   { id: 'settings', label: 'Store & Delivery', path: '/admin/settings', icon: Settings },
 ];

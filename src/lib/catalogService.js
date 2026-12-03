@@ -1,4 +1,9 @@
 import { supabase } from './supabase';
+import {
+  getAvailableStockGrams,
+  getProductStockStatus,
+  getVariantMaxOrderablePacks,
+} from './inventoryUtils';
 
 /**
  * Formats an integer paise amount into Indian Rupees (INR).
@@ -156,18 +161,26 @@ const LOCAL_PRODUCT_IMAGES = {
 };
 
 /**
+ * Returns the bundled local product photograph entry for a given product slug,
+ * or null if no default photo exists.
+ */
+export function getLocalProductImage(slug) {
+  if (!slug || typeof slug !== 'string') return null;
+  return LOCAL_PRODUCT_IMAGES[slug] || null;
+}
+
+/**
  * Normalizes a raw Supabase product row with its joined category,
- * sorted variants, and sorted images (with local public/images/ fallback).
+ * sorted variants, inventory metrics, and sorted images (with local fallback).
  */
 function normalizeProduct(row) {
   const rawCategory = Array.isArray(row.categories) ? row.categories[0] : row.categories;
 
-  const variants = (Array.isArray(row.product_variants) ? row.product_variants : [])
-    .filter((v) => v && v.is_available === true && (v.stock_quantity === null || v.stock_quantity > 0))
-    .sort((a, b) => {
-      if (a.display_order !== b.display_order) return a.display_order - b.display_order;
-      return a.weight_grams - b.weight_grams;
-    });
+  const inventoryTracked = Boolean(row.inventory_tracked);
+  const physicalStockGrams = Number(row.physical_stock_grams ?? 0);
+  const allocatedStockGrams = Number(row.allocated_stock_grams ?? 0);
+  const lowStockThresholdGrams = Number(row.low_stock_threshold_grams ?? 2000);
+  const availableStockGrams = getAvailableStockGrams(row);
 
   const allVariants = (Array.isArray(row.product_variants) ? row.product_variants : []).sort(
     (a, b) => {
@@ -175,6 +188,28 @@ function normalizeProduct(row) {
       return a.weight_grams - b.weight_grams;
     }
   );
+
+  const baseProductForStock = {
+    isActive: Boolean(row.is_active),
+    isAvailable: Boolean(row.is_available),
+    inventoryTracked,
+    physicalStockGrams,
+    allocatedStockGrams,
+    availableStockGrams,
+    lowStockThresholdGrams,
+    allVariants,
+  };
+
+  const stockStatus = getProductStockStatus(baseProductForStock);
+
+  const variants = allVariants.filter(
+    (v) => getVariantMaxOrderablePacks(baseProductForStock, v, 0) > 0
+  );
+
+  const isOutOfStock =
+    stockStatus.code === 'out_of_stock' ||
+    !row.is_available ||
+    (allVariants.length > 0 && variants.length === 0);
 
   const defaultVariant =
     variants.find((v) => v.is_default) ||
@@ -229,8 +264,15 @@ function normalizeProduct(row) {
     shelfLifeDays: row.shelf_life_days ?? null,
     isVegetarian: row.is_vegetarian !== false,
     isFeatured: Boolean(row.is_featured),
-    isAvailable: Boolean(row.is_available),
+    isAvailable: Boolean(row.is_available) && !isOutOfStock,
     isActive: Boolean(row.is_active),
+    inventoryTracked,
+    physicalStockGrams,
+    allocatedStockGrams,
+    availableStockGrams,
+    lowStockThresholdGrams,
+    stockStatus,
+    isOutOfStock,
     displayOrder: row.display_order ?? 0,
     variants,
     allVariants,
@@ -241,20 +283,7 @@ function normalizeProduct(row) {
 }
 
 const PRODUCT_SELECT = `
-  id,
-  category_id,
-  name,
-  slug,
-  short_description,
-  description,
-  ingredients,
-  allergens,
-  shelf_life_days,
-  is_vegetarian,
-  is_featured,
-  is_available,
-  is_active,
-  display_order,
+  *,
   categories!inner (
     id,
     name,
@@ -288,8 +317,9 @@ const PRODUCT_SELECT = `
 `;
 
 /**
- * Fetches active categories and active, available products with their
- * variants and images from Supabase.
+ * Fetches active categories and active products (including Out of Stock sweets
+ * so they display with an Out of Stock badge and disabled Add to Cart) with
+ * their variants and images from Supabase.
  */
 export async function fetchStoreCatalog() {
   const [categoriesResult, productsResult] = await Promise.all([
@@ -303,7 +333,6 @@ export async function fetchStoreCatalog() {
       .from('products')
       .select(PRODUCT_SELECT)
       .eq('is_active', true)
-      .eq('is_available', true)
       .eq('categories.is_active', true)
       .order('display_order', { ascending: true })
       .order('name', { ascending: true }),
@@ -331,8 +360,8 @@ export async function fetchStoreCatalog() {
 }
 
 /**
- * Fetches a single active & available product by slug from Supabase.
- * Returns null if the product does not exist or is inactive/unavailable.
+ * Fetches a single active product by slug from Supabase (including Out of Stock
+ * sweets so visitors see the Out of Stock label instead of a broken page).
  */
 export async function fetchProductBySlug(slug) {
   if (!slug || typeof slug !== 'string') {
@@ -344,7 +373,6 @@ export async function fetchProductBySlug(slug) {
     .select(PRODUCT_SELECT)
     .eq('slug', slug)
     .eq('is_active', true)
-    .eq('is_available', true)
     .eq('categories.is_active', true)
     .maybeSingle();
 

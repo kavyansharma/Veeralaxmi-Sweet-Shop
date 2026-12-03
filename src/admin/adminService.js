@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { kgToGrams } from '../lib/inventoryUtils';
 
 export const PRODUCT_IMAGES_BUCKET = 'product-images';
 export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -85,7 +86,7 @@ export async function fetchAdminOverviewMetrics() {
       .from('orders')
       .select('id, order_number, customer_name, customer_phone, status, payment_status, fulfillment_type, total_paise, placed_at')
       .order('placed_at', { ascending: false }),
-    supabase.from('products').select('id, name, is_active, is_available'),
+    supabase.from('products').select('*'),
     supabase.from('product_variants').select('id, sku'),
   ]);
 
@@ -105,6 +106,17 @@ export async function fetchAdminOverviewMetrics() {
     (v) => typeof v.sku === 'string' && /^TEST-/i.test(v.sku.trim())
   ).length;
 
+  const activeProducts = products.filter((p) => p.is_active);
+  const lowStockProducts = activeProducts.filter(
+    (p) =>
+      p.inventory_tracked &&
+      Number(p.available_stock_grams ?? 0) > 0 &&
+      Number(p.available_stock_grams ?? 0) <= Number(p.low_stock_threshold_grams ?? 2000)
+  ).length;
+  const outOfStockProducts = activeProducts.filter(
+    (p) => (p.inventory_tracked && Number(p.available_stock_grams ?? 0) <= 0) || !p.is_available
+  ).length;
+
   return {
     totalOrders: orders.length,
     pendingOrders: orders.filter((o) => o.status === 'pending').length,
@@ -112,6 +124,8 @@ export async function fetchAdminOverviewMetrics() {
     completedOrders: orders.filter((o) => o.status === 'completed').length,
     totalProducts: products.length,
     unavailableProducts: products.filter((p) => !p.is_active || !p.is_available).length,
+    lowStockProducts,
+    outOfStockProducts,
     testVariantCount,
     recentOrders: orders.slice(0, 6),
   };
@@ -520,6 +534,24 @@ export async function fetchAdminOrders() {
 }
 
 export async function updateOrderStatus(orderId, nextStatus, cancellationReason = null) {
+  // Prefer the atomic, idempotent RPC (20261203000000_inventory_management.sql)
+  // which prevents duplicate stock deductions on repeated Completed clicks.
+  const rpcRes = await supabase.rpc('admin_update_order_status', {
+    p_order_id: orderId,
+    p_next_status: nextStatus,
+    p_cancellation_reason: cancellationReason?.trim() || null,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    return rpcRes.data;
+  }
+
+  // Graceful backward compatibility if the inventory migration has not yet been
+  // applied in Supabase SQL Editor.
+  if (rpcRes.error && rpcRes.error.code !== 'PGRST202') {
+    throw new Error(mapSupabaseError(rpcRes.error, 'Failed to update order status.'));
+  }
+
   const payload = { status: nextStatus };
   if (nextStatus === 'cancelled' && cancellationReason?.trim()) {
     payload.cancellation_reason = cancellationReason.trim();
@@ -679,4 +711,165 @@ export async function saveDeliveryZone(payload, zoneId = null) {
 export async function deleteDeliveryZone(zoneId) {
   const { error } = await supabase.from('delivery_zones').delete().eq('id', zoneId);
   if (error) throw new Error(mapSupabaseError(error, 'Failed to delete delivery zone.'));
+}
+
+// ============================================================================
+// INVENTORY MANAGEMENT (Weight-Based Stock & Movement History)
+// ============================================================================
+
+export async function fetchAdminInventory() {
+  const { data, error } = await supabase
+    .from('products')
+    .select(
+      `
+      *,
+      categories ( id, name, slug, is_active ),
+      product_variants (
+        id, product_id, sku, label, weight_grams, price_paise,
+        stock_quantity, is_default, is_available, display_order
+      ),
+      product_images (
+        id, product_id, image_url, storage_path, alt_text, is_primary, display_order
+      )
+    `
+    )
+    .order('is_active', { ascending: false })
+    .order('display_order', { ascending: true })
+    .order('name', { ascending: true });
+
+  if (error) throw new Error(mapSupabaseError(error, 'Failed to load inventory.'));
+
+  const rows = data || [];
+  const schemaReady =
+    rows.length === 0 ? true : 'inventory_tracked' in rows[0] && 'physical_stock_grams' in rows[0];
+
+  const products = rows.map((row) => ({
+    ...row,
+    product_variants: [...(row.product_variants || [])].sort(
+      (a, b) => a.display_order - b.display_order || a.weight_grams - b.weight_grams
+    ),
+    product_images: [...(row.product_images || [])].sort(
+      (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order
+    ),
+  }));
+
+  return { products, schemaReady };
+}
+
+export async function fetchInventoryMovements({ productId = 'all', movementType = 'all', limit = 150 } = {}) {
+  let query = supabase
+    .from('inventory_movements')
+    .select(
+      `
+      id,
+      product_id,
+      order_id,
+      order_number_snapshot,
+      product_name_snapshot,
+      movement_type,
+      quantity_grams,
+      physical_before_grams,
+      physical_after_grams,
+      allocated_before_grams,
+      allocated_after_grams,
+      available_after_grams,
+      actor_type,
+      note,
+      created_at
+    `
+    )
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (productId && productId !== 'all') {
+    query = query.eq('product_id', productId);
+  }
+  if (movementType && movementType !== 'all') {
+    query = query.eq('movement_type', movementType);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    // Gracefully indicate table not yet migrated rather than crashing UI
+    if (error.code === '42P01' || /inventory_movements/i.test(error.message || '')) {
+      return { movements: [], tableReady: false };
+    }
+    throw new Error(mapSupabaseError(error, 'Failed to load inventory movement history.'));
+  }
+
+  return { movements: data || [], tableReady: true };
+}
+
+export async function addProductStockKg(productId, addedKg, note = '') {
+  const addedGrams = kgToGrams(addedKg);
+  if (!Number.isFinite(addedGrams) || addedGrams <= 0) {
+    throw new Error('Please enter a valid stock quantity greater than 0 kg.');
+  }
+
+  const { data, error } = await supabase.rpc('admin_add_product_stock', {
+    p_product_id: productId,
+    p_added_grams: addedGrams,
+    p_note: note?.trim() || null,
+  });
+
+  if (error) {
+    if (error.code === 'PGRST202') {
+      throw new Error(
+        'Inventory RPC not found in database yet. Please execute supabase/migrations/20261203000000_inventory_management.sql in Supabase SQL Editor.'
+      );
+    }
+    throw new Error(mapSupabaseError(error, 'Failed to add stock.'));
+  }
+  return data;
+}
+
+export async function adjustProductStockKg(productId, newPhysicalKg, reason) {
+  const newPhysicalGrams = kgToGrams(newPhysicalKg);
+  if (!Number.isFinite(newPhysicalGrams) || newPhysicalGrams < 0) {
+    throw new Error('Physical stock count must be 0 kg or greater.');
+  }
+  const cleanReason = reason?.trim() || '';
+  if (cleanReason.length < 3) {
+    throw new Error('Please provide a brief reason for this stock adjustment.');
+  }
+
+  const { data, error } = await supabase.rpc('admin_adjust_product_stock', {
+    p_product_id: productId,
+    p_new_physical_grams: newPhysicalGrams,
+    p_reason: cleanReason,
+  });
+
+  if (error) {
+    if (error.code === 'PGRST202') {
+      throw new Error(
+        'Inventory RPC not found in database yet. Please execute supabase/migrations/20261203000000_inventory_management.sql in Supabase SQL Editor.'
+      );
+    }
+    throw new Error(mapSupabaseError(error, 'Failed to adjust stock.'));
+  }
+  return data;
+}
+
+export async function updateProductLowStockThresholdKg(productId, thresholdKg, enableTracking = null) {
+  const thresholdGrams = kgToGrams(thresholdKg);
+  if (!Number.isFinite(thresholdGrams) || thresholdGrams < 0) {
+    throw new Error('Low-stock threshold must be 0 kg or greater.');
+  }
+
+  const { data, error } = await supabase.rpc('admin_update_low_stock_threshold', {
+    p_product_id: productId,
+    p_low_stock_threshold_grams: thresholdGrams,
+    p_enable_tracking: enableTracking,
+  });
+
+  if (error) {
+    if (error.code === 'PGRST202') {
+      throw new Error(
+        'Inventory RPC not found in database yet. Please execute supabase/migrations/20261203000000_inventory_management.sql in Supabase SQL Editor.'
+      );
+    }
+    throw new Error(mapSupabaseError(error, 'Failed to update low-stock threshold.'));
+  }
+  return data;
 }

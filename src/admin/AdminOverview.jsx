@@ -123,6 +123,47 @@ export default function AdminOverview({ onNavigatePath }) {
         </div>
       )}
 
+      {/* Low Stock / Out of Stock Alert */}
+      {metrics && (metrics.lowStockProducts > 0 || metrics.outOfStockProducts > 0) && (
+        <div
+          role="status"
+          className="p-4 bg-white border border-gold/55 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-gold-dark shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-burgundy">
+                Inventory Attention Needed
+              </p>
+              <p className="text-xs sm:text-sm text-umber mt-0.5">
+                {metrics.outOfStockProducts > 0 && (
+                  <>
+                    <strong className="text-maroon">{metrics.outOfStockProducts}</strong> sweet
+                    {metrics.outOfStockProducts === 1 ? '' : 's'} currently Out of Stock
+                  </>
+                )}
+                {metrics.outOfStockProducts > 0 && metrics.lowStockProducts > 0 && ' · '}
+                {metrics.lowStockProducts > 0 && (
+                  <>
+                    <strong className="text-amber-800">{metrics.lowStockProducts}</strong> sweet
+                    {metrics.lowStockProducts === 1 ? '' : 's'} running Low Stock
+                  </>
+                )}
+                .
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigatePath('/admin/inventory')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-maroon hover:bg-burgundy text-ivory text-xs font-medium border border-gold/50 rounded-[2px] shrink-0 self-start sm:self-center"
+          >
+            <span>Open Inventory</span>
+            <ArrowRight className="w-3.5 h-3.5 text-gold-pale" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* TEST Prices Active Warning */}
       {metrics && metrics.testVariantCount > 0 && (
         <div

@@ -6,6 +6,7 @@ import {
   formatWeightGrams,
   isProvisionalTestVariant,
 } from '../lib/catalogService';
+import { getVariantMaxOrderablePacks } from '../lib/inventoryUtils';
 import { useCatalog } from '../context/CatalogContext';
 import { useCart } from '../context/CartContext';
 import ProductImagePlaceholder from './ProductImagePlaceholder';
@@ -13,9 +14,10 @@ import ProductImagePlaceholder from './ProductImagePlaceholder';
 export default function SweetCard({ product, onSelectProduct }) {
   const { storeSettings } = useCatalog();
   const { addItem } = useCart();
+  const allVariants = product.allVariants || product.variants || [];
   const availableVariants = product.variants || [];
   const [selectedVariantId, setSelectedVariantId] = useState(
-    product.defaultVariant?.id || availableVariants[0]?.id || null
+    product.defaultVariant?.id || availableVariants[0]?.id || allVariants[0]?.id || null
   );
   const [justAdded, setJustAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -23,7 +25,9 @@ export default function SweetCard({ product, onSelectProduct }) {
   const primaryImage = product.primaryImage;
 
   useEffect(() => {
-    setSelectedVariantId(product.defaultVariant?.id || availableVariants[0]?.id || null);
+    setSelectedVariantId(
+      product.defaultVariant?.id || availableVariants[0]?.id || allVariants[0]?.id || null
+    );
   }, [product.id, product.defaultVariant?.id]);
 
   useEffect(() => {
@@ -31,16 +35,17 @@ export default function SweetCard({ product, onSelectProduct }) {
   }, [primaryImage?.image_url]);
 
   const activeVariant =
-    availableVariants.find((v) => v.id === selectedVariantId) ||
+    allVariants.find((v) => v.id === selectedVariantId) ||
     product.defaultVariant ||
     availableVariants[0] ||
+    allVariants[0] ||
     null;
 
-  const canAddToCart = Boolean(
-    activeVariant &&
-      activeVariant.is_available &&
-      (activeVariant.stock_quantity === null || activeVariant.stock_quantity > 0)
-  );
+  const isProductOutOfStock = Boolean(product.isOutOfStock || !product.isAvailable);
+  const activeVariantMaxPacks = activeVariant
+    ? getVariantMaxOrderablePacks(product, activeVariant, 0)
+    : 0;
+  const canAddToCart = Boolean(!isProductOutOfStock && activeVariant && activeVariantMaxPacks > 0);
 
   const formattedPrice = activeVariant ? formatPricePaise(activeVariant.price_paise) : null;
   const formattedCompareAt =
@@ -107,9 +112,17 @@ export default function SweetCard({ product, onSelectProduct }) {
         ) : (
           <ProductImagePlaceholder productName={product.name} size="card" />
         )}
-        <span className="absolute top-2.5 left-2.5 z-20 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-burgundy/90 backdrop-blur-sm text-gold-pale text-[9px] sm:text-[10px] uppercase tracking-[0.16em] font-medium border border-gold/40 max-w-[85%] truncate">
+        <span className="absolute top-2.5 left-2.5 z-20 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-burgundy/90 backdrop-blur-sm text-gold-pale text-[9px] sm:text-[10px] uppercase tracking-[0.16em] font-medium border border-gold/40 max-w-[75%] truncate">
           {categoryLabel}
         </span>
+        {isProductOutOfStock && (
+          <span
+            data-testid="sweet-card-out-of-stock-badge"
+            className="absolute top-2.5 right-2.5 z-20 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-maroon text-ivory text-[9px] sm:text-[10px] uppercase tracking-[0.14em] font-semibold border border-gold/60 shadow-sm"
+          >
+            Out of Stock
+          </span>
+        )}
       </a>
 
       {/* Product Body */}
@@ -131,23 +144,28 @@ export default function SweetCard({ product, onSelectProduct }) {
         )}
 
         {/* Interactive Weight / Variant Pills when multiple variants exist */}
-        {availableVariants.length > 1 && (
+        {allVariants.length > 1 && (
           <div
             className="mt-3 flex flex-wrap gap-1.5"
             role="group"
             aria-label={`Select weight for ${product.name}`}
           >
-            {availableVariants.map((variant) => {
+            {allVariants.map((variant) => {
               const isSelected = activeVariant?.id === variant.id;
+              const isVariantOrderable =
+                !isProductOutOfStock && getVariantMaxOrderablePacks(product, variant, 0) > 0;
               return (
                 <button
                   key={variant.id}
                   type="button"
+                  disabled={!isVariantOrderable}
                   onClick={() => setSelectedVariantId(variant.id)}
                   className={`px-2.5 py-1 text-[10px] sm:text-[11px] font-medium border rounded-[2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
-                    isSelected
-                      ? 'bg-maroon text-ivory border-gold/70 shadow-sm'
-                      : 'bg-ivory-light text-umber-dark border-gold/35 hover:border-gold hover:text-maroon'
+                    !isVariantOrderable
+                      ? 'bg-ivory/50 text-umber-light/70 border-gold/20 line-through cursor-not-allowed'
+                      : isSelected
+                        ? 'bg-maroon text-ivory border-gold/70 shadow-sm'
+                        : 'bg-ivory-light text-umber-dark border-gold/35 hover:border-gold hover:text-maroon'
                   }`}
                 >
                   {variant.label}
@@ -190,19 +208,28 @@ export default function SweetCard({ product, onSelectProduct }) {
                     : 'bg-maroon hover:bg-burgundy text-ivory border-gold/50 group-hover:border-gold hover:shadow-gold'
                 }`}
               >
-              {justAdded ? (
-                <>
-                  <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold-pale shrink-0" aria-hidden="true" />
-                  <span>Added to Cart</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold-pale shrink-0" aria-hidden="true" />
-                  <span>Add to Cart</span>
-                </>
-              )}
-            </button>
-          ) : whatsappUrl ? (
+                {justAdded ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold-pale shrink-0" aria-hidden="true" />
+                    <span>Added to Cart</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold-pale shrink-0" aria-hidden="true" />
+                    <span>Add to Cart</span>
+                  </>
+                )}
+              </button>
+            ) : isProductOutOfStock || allVariants.length > 0 ? (
+              <button
+                type="button"
+                disabled
+                aria-label={`${product.name} is out of stock`}
+                className="w-full inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-2.5 bg-ivory-dark/80 text-umber-light text-xs sm:text-sm font-semibold tracking-wide border border-gold/30 rounded-[2px] cursor-not-allowed"
+              >
+                <span>Out of Stock</span>
+              </button>
+            ) : whatsappUrl ? (
             <a
               href={whatsappUrl}
               target="_blank"
@@ -225,7 +252,7 @@ export default function SweetCard({ product, onSelectProduct }) {
             </button>
           )}
 
-          {canAddToCart && (
+          {(canAddToCart || isProductOutOfStock) && (
             <div className="flex items-center justify-between pt-0.5 text-[11px] text-umber-light">
               <a
                 href={productHref}

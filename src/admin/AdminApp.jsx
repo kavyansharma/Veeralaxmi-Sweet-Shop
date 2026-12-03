@@ -4,6 +4,7 @@ import { AdminAuthProvider, useAdminAuth } from './AdminAuthContext';
 import { AdminAccessDenied, AdminLoginPage } from './AdminLoginPage';
 import AdminLayout from './AdminLayout';
 import AdminOverview from './AdminOverview';
+import AdminInventoryPage from './AdminInventoryPage';
 import AdminProductsPage from './AdminProductsPage';
 import AdminOrdersPage from './AdminOrdersPage';
 import AdminSettingsPage from './AdminSettingsPage';
@@ -11,6 +12,7 @@ import AdminSettingsPage from './AdminSettingsPage';
 function parseAdminSection(pathname) {
   const clean = (pathname || '/admin').replace(/\/+$/, '') || '/admin';
   if (clean === '/admin/login') return 'login';
+  if (clean === '/admin/inventory') return 'inventory';
   if (clean === '/admin/products') return 'products';
   if (clean === '/admin/orders') return 'orders';
   if (clean === '/admin/settings') return 'settings';
@@ -50,6 +52,7 @@ function AdminRouter({ pathname, onNavigatePath }) {
   return (
     <AdminLayout activeSection={section} onNavigatePath={onNavigatePath}>
       {section === 'overview' && <AdminOverview onNavigatePath={onNavigatePath} />}
+      {section === 'inventory' && <AdminInventoryPage />}
       {section === 'products' && <AdminProductsPage />}
       {section === 'orders' && <AdminOrdersPage />}
       {section === 'settings' && <AdminSettingsPage />}

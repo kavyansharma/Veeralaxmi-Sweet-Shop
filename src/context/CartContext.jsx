@@ -1,6 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useCatalog } from './CatalogContext';
 import { isProvisionalTestVariant } from '../lib/catalogService';
+import {
+  formatKgFromGrams,
+  getAvailableStockGrams,
+  getVariantMaxOrderablePacks,
+} from '../lib/inventoryUtils';
 
 const CART_STORAGE_KEY = 'vlss_shopping_cart_v1';
 const MAX_ITEM_QTY = 100;
@@ -58,12 +63,28 @@ export function CartProvider({ children }) {
     }
   }, [rawItems]);
 
-  // Reconcile stored cart items with live Supabase catalog pricing & availability
+  // Reconcile stored cart items with live Supabase catalog pricing & weight inventory
   const items = useMemo(() => {
     const variantLookup = new Map();
     for (const product of products) {
       for (const variant of product.allVariants || []) {
         variantLookup.set(variant.id, { product, variant });
+      }
+    }
+
+    // Aggregate total requested weight per product across ALL pack sizes in the cart
+    // (e.g. 2 x 250g + 1 x 500g = 1000g for the same sweet)
+    const totalRequestedGramsByProduct = new Map();
+    for (const entry of rawItems) {
+      const live = variantLookup.get(entry.variantId);
+      if (!live) continue;
+      const pid = live.product.id;
+      const w = Number(live.variant.weight_grams) || 0;
+      if (w > 0) {
+        totalRequestedGramsByProduct.set(
+          pid,
+          (totalRequestedGramsByProduct.get(pid) || 0) + w * entry.quantity
+        );
       }
     }
 
@@ -123,17 +144,41 @@ export function CartProvider({ children }) {
         typeof variant.price_paise === 'number' &&
         Number.isFinite(variant.price_paise) &&
         variant.price_paise > 0;
-      const inStock =
-        hasValidPrice &&
-        variant.is_available &&
-        product.isActive &&
-        product.isAvailable &&
-        (variant.stock_quantity === null || variant.stock_quantity > 0);
-      const maxQuantity =
-        variant.stock_quantity !== null
-          ? Math.min(MAX_ITEM_QTY, Math.max(0, variant.stock_quantity))
-          : MAX_ITEM_QTY;
-      const exceedsStock = variant.stock_quantity !== null && entry.quantity > variant.stock_quantity;
+
+      const thisLineGrams = (Number(variant.weight_grams) || 0) * entry.quantity;
+      const totalProductGrams = totalRequestedGramsByProduct.get(product.id) || thisLineGrams;
+      const otherCartGramsForProduct = Math.max(0, totalProductGrams - thisLineGrams);
+      const maxQuantity = getVariantMaxOrderablePacks(product, variant, otherCartGramsForProduct);
+
+      const availableWeightGrams = product.inventoryTracked
+        ? getAvailableStockGrams(product)
+        : null;
+      const exceedsProductWeightStock =
+        product.inventoryTracked && totalProductGrams > availableWeightGrams;
+      const exceedsVariantStock =
+        variant.stock_quantity !== null && entry.quantity > variant.stock_quantity;
+
+      const productOutOfStock = Boolean(
+        product.isOutOfStock ||
+          !product.isActive ||
+          !product.isAvailable ||
+          !variant.is_available ||
+          (product.inventoryTracked && availableWeightGrams <= 0) ||
+          (variant.stock_quantity !== null && variant.stock_quantity <= 0)
+      );
+
+      const inStock = hasValidPrice && !productOutOfStock && maxQuantity > 0;
+
+      let unavailableReason = null;
+      if (!hasValidPrice) {
+        unavailableReason = 'Current price for this item could not be verified.';
+      } else if (productOutOfStock) {
+        unavailableReason = 'Currently out of stock.';
+      } else if (exceedsProductWeightStock) {
+        unavailableReason = `Only ${formatKgFromGrams(availableWeightGrams)} available in stock for ${product.name} (your cart has ${formatKgFromGrams(totalProductGrams)}).`;
+      } else if (exceedsVariantStock) {
+        unavailableReason = `Only ${variant.stock_quantity} available in stock.`;
+      }
 
       return {
         variantId: variant.id,
@@ -149,16 +194,11 @@ export function CartProvider({ children }) {
         quantity: entry.quantity,
         lineTotalPaise: hasValidPrice ? variant.price_paise * entry.quantity : 0,
         stockQuantity: variant.stock_quantity,
+        availableWeightGrams,
         isProvisionalTest: isProvisionalTestVariant(variant),
         isVerified: hasValidPrice,
-        isAvailable: inStock && !exceedsStock,
-        unavailableReason: !hasValidPrice
-          ? 'Current price for this item could not be verified.'
-          : !inStock
-            ? 'Currently out of stock.'
-            : exceedsStock
-              ? `Only ${variant.stock_quantity} available in stock.`
-              : null,
+        isAvailable: inStock && !exceedsProductWeightStock && !exceedsVariantStock,
+        unavailableReason,
         maxQuantity,
       };
     });
@@ -167,18 +207,29 @@ export function CartProvider({ children }) {
   const addItem = useCallback((product, variant, quantity = 1) => {
     if (!product || !variant?.id) return false;
     const safeQty = Math.min(MAX_ITEM_QTY, Math.max(1, Math.floor(Number(quantity) || 1)));
-    const stockCap =
-      variant.stock_quantity !== null && Number.isFinite(variant.stock_quantity)
-        ? Math.min(MAX_ITEM_QTY, Math.max(0, variant.stock_quantity))
-        : MAX_ITEM_QTY;
+    const baseCap = getVariantMaxOrderablePacks(product, variant, 0);
+    if (baseCap <= 0) return false;
 
-    if (!variant.is_available || stockCap <= 0) return false;
-
+    let added = false;
     setRawItems((prev) => {
+      // Calculate weight already in cart for other variants of the same sweet
+      const otherProductGrams = prev.reduce((sum, item) => {
+        if (item.productId === product.id && item.variantId !== variant.id) {
+          return sum + (Number(item.weightGrams) || 0) * item.quantity;
+        }
+        return sum;
+      }, 0);
+
+      const stockCap = getVariantMaxOrderablePacks(product, variant, otherProductGrams);
+      if (stockCap <= 0) return prev;
+
       const existingIndex = prev.findIndex((item) => item.variantId === variant.id);
       if (existingIndex >= 0) {
+        const currentQty = prev[existingIndex].quantity;
+        const nextQty = Math.min(stockCap, currentQty + safeQty);
+        if (nextQty <= currentQty) return prev;
+        added = true;
         const updated = [...prev];
-        const nextQty = Math.min(stockCap, updated[existingIndex].quantity + safeQty);
         updated[existingIndex] = {
           ...updated[existingIndex],
           variantSku: variant.sku || null,
@@ -195,6 +246,7 @@ export function CartProvider({ children }) {
         return updated;
       }
 
+      added = true;
       return [
         ...prev,
         {
@@ -213,7 +265,7 @@ export function CartProvider({ children }) {
       ];
     });
 
-    return true;
+    return added || baseCap > 0;
   }, []);
 
   const updateQuantity = useCallback((variantId, nextQuantity) => {
